@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <title>Assignments - StudyHub</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <script th:src="@{/js/theme.js}"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <a th:href="@{/dashboard}" class="brand">StudyHub</a>
+        <div class="nav-links">
+            <a th:href="@{/dashboard}">Dashboard</a>
+            <a th:href="@{/announcements}">Announcements</a>
+            <a th:href="@{/assignments}" class="active">Assignments</a>
+            <a th:href="@{/materials}">Materials</a>
+            <button type="button" id="theme-toggle-btn" class="theme-toggle">🌙 Dark</button>
+            <form th:action="@{/logout}" method="post" style="display:inline; margin:0;">
+                <button type="submit" class="btn btn-secondary btn-sm">Log out</button>
+            </form>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="header-row">
+            <h1>Assignments &amp; Tasks</h1>
+            <div sec:authorize="hasRole('TEACHER')">
+                <a th:href="@{/assignments/new}" class="btn btn-primary">+ New Assignment</a>
+            </div>
+        </div>
+
+        <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
+        <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+
+        <!-- Filter Tabs -->
+        <div class="tabs">
+            <a th:href="@{/assignments(status='all')}" th:classappend="${status == 'all' or status == null} ? 'active' : ''">All</a>
+            <a th:href="@{/assignments(status='pending')}" th:classappend="${status == 'pending'} ? 'active' : ''">Pending</a>
+            <a th:href="@{/assignments(status='done')}" th:classappend="${status == 'done'} ? 'active' : ''">Completed</a>
+        </div>
+
+        <!-- Assignments Table / List -->
+        <div th:if="${#lists.isEmpty(items)}" class="card">
+            <p>No assignments found for this filter.</p>
+        </div>
+
+        <div th:unless="${#lists.isEmpty(items)}" class="card" style="padding: 0; overflow: hidden;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th sec:authorize="hasRole('STUDENT')" style="width: 110px;">Status</th>
+                        <th>Title &amp; Description</th>
+                        <th style="width: 140px;">Due Date</th>
+                        <th style="width: 130px;">Time Left</th>
+                        <th sec:authorize="hasRole('TEACHER')" style="width: 140px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="v : ${items}">
+                        <!-- Student checkbox / toggle -->
+                        <td sec:authorize="hasRole('STUDENT')">
+                            <form th:action="@{/tasks/{id}/toggle(id=${v.assignment.id}, status=${status})}" method="post" style="margin: 0;">
+                                <button type="submit" class="btn btn-sm" th:classappend="${v.done} ? 'btn-primary' : 'btn-secondary'">
+                                    <span th:if="${v.done}">✓ Done</span>
+                                    <span th:unless="${v.done}">○ Pending</span>
+                                </button>
+                            </form>
+                        </td>
+
+                        <!-- Title and details -->
+                        <td>
+                            <strong th:text="${v.assignment.title}" th:style="${v.done} ? 'text-decoration: line-through; color: #94a3b8;' : ''">Assignment Title</strong>
+                            <div th:if="${v.assignment.description}" th:text="${v.assignment.description}" style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">Description</div>
+                        </td>
+
+                        <!-- Due date -->
+                        <td th:text="${v.assignment.dueDate}">2026-11-25</td>
+
+                        <!-- Days left / Overdue badge -->
+                        <td>
+                            <span th:if="${v.done}" class="badge badge-done">Completed</span>
+                            <span th:if="${!v.done and v.overdue}" class="badge badge-overdue">
+                                Overdue (<span th:text="${-v.daysLeft}">1</span>d)
+                            </span>
+                            <span th:if="${!v.done and !v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                            <span th:if="${!v.done and !v.overdue and v.daysLeft > 0}" class="badge badge-pending">
+                                <span th:text="${v.daysLeft}">3</span> days left
+                            </span>
+                        </td>
+
+                        <!-- Teacher controls -->
+                        <td sec:authorize="hasRole('TEACHER')">
+                            <div style="display: flex; gap: 6px;">
+                                <a th:href="@{/assignments/{id}/edit(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Edit</a>
+                                <form th:action="@{/assignments/{id}/delete(id=${v.assignment.id})}" method="post" onsubmit="return confirm('Delete this assignment?');" style="display: inline; margin: 0;">
+                                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>

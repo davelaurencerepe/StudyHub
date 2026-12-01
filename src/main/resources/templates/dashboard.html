@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard - StudyHub</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <script th:src="@{/js/theme.js}"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <a th:href="@{/dashboard}" class="brand">StudyHub</a>
+        <div class="nav-links">
+            <a th:href="@{/dashboard}" class="active">Dashboard</a>
+            <a th:href="@{/announcements}">Announcements</a>
+            <a th:href="@{/assignments}">Assignments</a>
+            <a th:href="@{/materials}">Materials</a>
+            <button type="button" id="theme-toggle-btn" class="theme-toggle">🌙 Dark</button>
+            <form th:action="@{/logout}" method="post" style="display:inline; margin:0;">
+                <button type="submit" class="btn btn-secondary btn-sm">Log out</button>
+            </form>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="header-row">
+            <div>
+                <h1 sec:authorize="hasRole('TEACHER')">Teacher Dashboard</h1>
+                <h1 sec:authorize="hasRole('STUDENT')">Student Dashboard</h1>
+                <p class="muted-text" style="margin: 4px 0 0 0;">
+                    Welcome back, <strong th:text="${user.name}">User</strong>
+                    <span th:text="${user.role}" class="badge badge-role">STUDENT</span>
+                </p>
+            </div>
+            <div sec:authorize="hasRole('TEACHER')" class="quick-actions">
+                <a th:href="@{/announcements/new}" class="btn btn-primary">+ New Announcement</a>
+                <a th:href="@{/assignments/new}" class="btn btn-primary">+ New Assignment</a>
+                <a th:href="@{/materials/upload}" class="btn btn-secondary">+ Upload Material</a>
+            </div>
+            <div sec:authorize="hasRole('STUDENT')" class="quick-actions">
+                <a th:href="@{/assignments}" class="btn btn-primary">My Checklist</a>
+                <a th:href="@{/materials}" class="btn btn-secondary">Materials Vault</a>
+            </div>
+        </div>
+
+        <!-- ==================== TEACHER DASHBOARD ==================== -->
+        <div sec:authorize="hasRole('TEACHER')">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Students</div>
+                    <div class="stat-value" th:text="${studentCount}">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Assignments</div>
+                    <div class="stat-value" th:text="${assignmentCount}">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Announcements</div>
+                    <div class="stat-value" th:text="${announcementCount}">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Study Materials</div>
+                    <div class="stat-value" th:text="${materialCount}">0</div>
+                </div>
+            </div>
+
+            <!-- Assignment Deadlines & Class Completion -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h2 style="font-size: 1.15rem; margin: 0;">Assignments &amp; Student Progress</h2>
+                    <a th:href="@{/assignments}" style="font-size: 0.85rem; color: var(--primary); text-decoration: none;">Manage all →</a>
+                </div>
+
+                <p th:if="${#lists.isEmpty(teacherAssignments)}" class="muted-text" style="font-size: 0.92rem;">
+                    No assignments posted yet. Click <strong>+ New Assignment</strong> to set a deadline.
+                </p>
+
+                <div th:unless="${#lists.isEmpty(teacherAssignments)}">
+                    <div th:each="item : ${teacherAssignments}" class="list-row">
+                        <div style="flex: 1; min-width: 180px;">
+                            <a th:href="@{/assignments/{id}/edit(id=${item.assignment.id})}"
+                               th:text="${item.assignment.title}"
+                               style="font-weight: 600; color: var(--text-heading); text-decoration: none;">Assignment</a>
+                            <div class="muted-text" style="font-size: 0.82rem;">
+                                Due: <span th:text="${item.assignment.dueDate}">2026-12-01</span>
+                                • <span th:text="${item.doneCount}">0</span>/<span th:text="${item.studentCount}">0</span> students done
+                                (<span th:text="${item.percent}">0</span>%)
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span th:if="${item.overdue}" class="badge badge-overdue">Overdue</span>
+                            <span th:if="${!item.overdue and item.daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                            <span th:if="${!item.overdue and item.daysLeft > 0}" class="badge badge-pending">
+                                <span th:text="${item.daysLeft}">3</span>d left
+                            </span>
+                            <a th:href="@{/assignments/{id}/edit(id=${item.assignment.id})}" class="btn btn-secondary btn-sm">Edit</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dashboard-grid">
+                <!-- Recent Announcements -->
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h2 style="font-size: 1.15rem; margin: 0;">Recent Announcements</h2>
+                        <a th:href="@{/announcements}" style="font-size: 0.85rem; color: var(--primary); text-decoration: none;">View all →</a>
+                    </div>
+                    <p th:if="${#lists.isEmpty(announcements)}" class="muted-text" style="font-size: 0.9rem;">No announcements posted yet.</p>
+                    <div th:unless="${#lists.isEmpty(announcements)}">
+                        <div th:each="a : ${announcements}" class="list-row">
+                            <div>
+                                <a th:href="@{/announcements}" th:text="${a.title}" style="font-weight: 600; color: var(--text-heading); text-decoration: none; display: block;">Title</a>
+                                <small class="muted-text" th:text="${#temporals.format(a.postedAt, 'yyyy-MM-dd HH:mm')}">Date</small>
+                            </div>
+                            <a th:href="@{/announcements/{id}/edit(id=${a.id})}" class="btn btn-secondary btn-sm">Edit</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recent Study Materials -->
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h2 style="font-size: 1.15rem; margin: 0;">Recent Study Materials</h2>
+                        <a th:href="@{/materials}" style="font-size: 0.85rem; color: var(--primary); text-decoration: none;">View vault →</a>
+                    </div>
+                    <p th:if="${#lists.isEmpty(materials)}" class="muted-text" style="font-size: 0.9rem;">No study materials uploaded yet.</p>
+                    <div th:unless="${#lists.isEmpty(materials)}">
+                        <div th:each="m : ${materials}" class="list-row">
+                            <div>
+                                <strong th:text="${m.title}" style="display: block;">Material</strong>
+                                <small class="muted-text" th:text="${m.originalFileName}">file.pdf</small>
+                            </div>
+                            <a th:href="@{/materials/{id}/download(id=${m.id})}" class="btn btn-primary btn-sm">⬇ Download</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== STUDENT DASHBOARD ==================== -->
+        <div sec:authorize="hasRole('STUDENT')">
+            <div th:if="${overdueCount > 0}" class="alert alert-error" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <span>
+                    ⚠️ You have <strong th:text="${overdueCount}">1</strong> overdue assignment(s) that still need to be completed.
+                </span>
+                <a th:href="@{/assignments(status='pending')}" class="btn btn-danger btn-sm">Review Pending</a>
+            </div>
+
+            <!-- Progress Overview -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                    <h2 style="font-size: 1.2rem; margin: 0;">My Study Progress</h2>
+                    <span class="muted-text" style="font-size: 0.9rem;">
+                        <strong th:text="${done}">0</strong> of <strong th:text="${total}">0</strong> tasks completed
+                        (<strong th:text="${percent}">0</strong>%) • <span th:text="${pendingCount}">0</span> pending
+                    </span>
+                </div>
+                <div class="progress-bar-container">
+                    <div class="progress-bar-fill" th:style="'width:' + ${percent} + '%'"></div>
+                </div>
+            </div>
+
+            <!-- Interactive To-Do & Deadlines -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h2 style="font-size: 1.15rem; margin: 0;">Pending Deadlines &amp; Quick Checklist</h2>
+                    <a th:href="@{/assignments}" style="font-size: 0.85rem; color: var(--primary); text-decoration: none;">Full checklist →</a>
+                </div>
+
+                <p th:if="${#lists.isEmpty(upcoming)}" class="muted-text" style="font-size: 0.92rem;">
+                    All caught up! You have no pending assignments.
+                </p>
+
+                <div th:unless="${#lists.isEmpty(upcoming)}">
+                    <div th:each="v : ${upcoming}" class="list-row">
+                        <div>
+                            <strong th:text="${v.assignment.title}" style="display: block;">Assignment</strong>
+                            <small class="muted-text" th:text="${'Due: ' + v.assignment.dueDate}">Due Date</small>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span th:if="${v.overdue}" class="badge badge-overdue">
+                                Overdue (<span th:text="${-v.daysLeft}">1</span>d)
+                            </span>
+                            <span th:if="${!v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                            <span th:if="${!v.overdue and v.daysLeft > 0}" class="badge badge-pending">
+                                <span th:text="${v.daysLeft}">3</span>d left
+                            </span>
+                            <form th:action="@{/tasks/{id}/toggle(id=${v.assignment.id}, returnTo='dashboard')}" method="post" style="margin: 0;">
+                                <button type="submit" class="btn btn-secondary btn-sm">✓ Mark Done</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dashboard-grid">
+                <!-- Latest Announcements -->
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h2 style="font-size: 1.15rem; margin: 0;">Latest Announcements</h2>
+                        <a th:href="@{/announcements}" style="font-size: 0.85rem; color: var(--primary); text-decoration: none;">View all →</a>
+                    </div>
+
+                    <p th:if="${#lists.isEmpty(announcements)}" class="muted-text" style="font-size: 0.9rem;">No announcements yet.</p>
+                    <div th:unless="${#lists.isEmpty(announcements)}">
+                        <div th:each="a : ${announcements}" class="list-row">
+                            <div>
+                                <a th:href="@{/announcements}" th:text="${a.title}" style="font-weight: 600; color: var(--text-heading); text-decoration: none; display: block;">Announcement</a>
+                                <small class="muted-text" th:text="${#temporals.format(a.postedAt, 'yyyy-MM-dd HH:mm')}">Date</small>
+                            </div>
+                            <a th:href="@{/announcements}" class="btn btn-secondary btn-sm">Read</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 1-Click Study Materials -->
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h2 style="font-size: 1.15rem; margin: 0;">Latest Study Materials</h2>
+                        <a th:href="@{/materials}" style="font-size: 0.85rem; color: var(--primary); text-decoration: none;">All files →</a>
+                    </div>
+
+                    <p th:if="${#lists.isEmpty(materials)}" class="muted-text" style="font-size: 0.9rem;">No study materials uploaded yet.</p>
+                    <div th:unless="${#lists.isEmpty(materials)}">
+                        <div th:each="m : ${materials}" class="list-row">
+                            <div>
+                                <strong th:text="${m.title}" style="display: block;">Lesson Notes</strong>
+                                <small class="muted-text" th:text="${m.originalFileName}">notes.pdf</small>
+                            </div>
+                            <a th:href="@{/materials/{id}/download(id=${m.id})}" class="btn btn-primary btn-sm">⬇ Download</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

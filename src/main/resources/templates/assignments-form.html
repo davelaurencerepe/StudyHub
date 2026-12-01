@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title th:text="${formTitle + ' - StudyHub'}">Assignment Form - StudyHub</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <script th:src="@{/js/theme.js}"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <a th:href="@{/dashboard}" class="brand">StudyHub</a>
+        <div class="nav-links">
+            <a th:href="@{/dashboard}">Dashboard</a>
+            <a th:href="@{/announcements}">Announcements</a>
+            <a th:href="@{/assignments}" class="active">Assignments</a>
+            <a th:href="@{/materials}">Materials</a>
+            <button type="button" id="theme-toggle-btn" class="theme-toggle">🌙 Dark</button>
+            <form th:action="@{/logout}" method="post" style="display:inline; margin:0;">
+                <button type="submit" class="btn btn-secondary btn-sm">Log out</button>
+            </form>
+        </div>
+    </nav>
+
+    <div class="container" style="max-width: 650px;">
+        <div class="card">
+            <h1 th:text="${formTitle}" style="margin-top: 0; font-size: 1.5rem;">New Assignment</h1>
+
+            <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+
+            <form th:action="${formAction}" method="post">
+                <div class="form-group">
+                    <label for="title">Title *</label>
+                    <input type="text" id="title" name="title" th:value="${assignment != null ? assignment.title : ''}" required maxlength="255" class="form-control" placeholder="Assignment title">
+                </div>
+
+                <div class="form-group">
+                    <label for="dueDate">Due Date *</label>
+                    <input type="date" id="dueDate" name="dueDate" th:value="${assignment != null and assignment.dueDate != null ? #temporals.format(assignment.dueDate, 'yyyy-MM-dd') : ''}" required class="form-control">
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description" name="description" rows="5" maxlength="1000" class="form-control" placeholder="Optional assignment instructions..." th:text="${assignment != null ? assignment.description : ''}"></textarea>
+                </div>
+
+                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                    <a th:href="@{/assignments}" class="btn btn-secondary">Cancel</a>
+                    <button type="submit" class="btn btn-primary">Save Assignment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</body>
+</html>
