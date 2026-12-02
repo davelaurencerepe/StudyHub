@@ -1,7 +1,6 @@
 package com.studyhub.studyhub.controller;
 
 import java.security.Principal;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -16,8 +15,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.studyhub.studyhub.model.Announcement;
 import com.studyhub.studyhub.model.Comment;
+import com.studyhub.studyhub.model.StudyClass;
+import com.studyhub.studyhub.model.User;
 import com.studyhub.studyhub.service.AnnouncementService;
 import com.studyhub.studyhub.service.CommentService;
+import com.studyhub.studyhub.service.StudyClassService;
 import com.studyhub.studyhub.service.UserService;
 
 @Controller
@@ -27,56 +29,88 @@ public class AnnouncementController {
     private final AnnouncementService announcementService;
     private final CommentService commentService;
     private final UserService userService;
+    private final StudyClassService studyClassService;
 
     public AnnouncementController(AnnouncementService announcementService,
                                   CommentService commentService,
-                                  UserService userService) {
+                                  UserService userService,
+                                  StudyClassService studyClassService) {
         this.announcementService = announcementService;
         this.commentService = commentService;
         this.userService = userService;
+        this.studyClassService = studyClassService;
     }
 
-    // ---------- feed + keyword search ----------
+    // ---------- feed + class filter + keyword search ----------
     @GetMapping
-    public String list(@RequestParam(required = false) String keyword, Model model) {
-        List<Announcement> announcements = announcementService.search(keyword);
+    public String list(@RequestParam(required = false) String keyword,
+                       @RequestParam(required = false) Long classId,
+                       Principal principal,
+                       Model model) {
+        User currentUser = userService.getByEmail(principal.getName());
+        List<StudyClass> allUserClasses = studyClassService.findClassesForUser(currentUser);
+        List<StudyClass> allowedClasses = studyClassService.resolveAllowedClasses(currentUser, classId);
 
-        Map<Long, List<Comment>> comments = new LinkedHashMap<>();
-        for (Announcement a : announcements) {
-            comments.put(a.getId(), commentService.findByAnnouncement(a));
-        }
+        List<Announcement> announcements = announcementService.searchForClasses(allowedClasses, keyword);
+        Map<Long, List<Comment>> comments = commentService.findGroupedByAnnouncements(announcements);
 
         model.addAttribute("announcements", announcements);
         model.addAttribute("comments", comments);
+        model.addAttribute("classes", allUserClasses);
+        model.addAttribute("selectedClassId", classId);
         model.addAttribute("keyword", keyword);
+        model.addAttribute("currentUserId", currentUser.getId());
         return "announcements-list";
     }
 
     // ---------- teacher: create ----------
     @GetMapping("/new")
-    public String newForm(Model model) {
-        model.addAttribute("announcement", new Announcement());
+    public String newForm(@RequestParam(required = false) Long classId,
+                          Principal principal,
+                          Model model) {
+        User teacher = userService.getByEmail(principal.getName());
+        List<StudyClass> classes = studyClassService.findClassesForUser(teacher);
+        if (classes.isEmpty()) {
+            return "redirect:/classes?needClass=1";
+        }
+        Announcement a = new Announcement();
+        if (classId != null) {
+            a.setStudyClass(studyClassService.findOwnedByTeacher(classId, teacher));
+        }
+        model.addAttribute("announcement", a);
+        model.addAttribute("classes", classes);
         model.addAttribute("formTitle", "New Announcement");
         model.addAttribute("formAction", "/announcements/new");
         return "announcements-form";
     }
 
     @PostMapping("/new")
-    public String create(@RequestParam String title,
+    public String create(@RequestParam(required = false) Long classId,
+                         @RequestParam String title,
                          @RequestParam String content,
+                         @RequestParam(defaultValue = "false") boolean pinned,
                          Principal principal,
                          Model model,
                          RedirectAttributes redirect) {
-
-        String error = validate(title, content);
-        if (error != null) {
-            return backToForm(title, content, "New Announcement", "/announcements/new", error, model);
+        User teacher = userService.getByEmail(principal.getName());
+        List<StudyClass> classes = studyClassService.findClassesForUser(teacher);
+        if (classes.isEmpty()) {
+            return "redirect:/classes?needClass=1";
         }
 
+        String error = validate(title, content, classId);
+        if (error != null) {
+            return backToForm(title, content, pinned, classId, classes,
+                    "New Announcement", "/announcements/new", error, model);
+        }
+
+        StudyClass sc = studyClassService.findOwnedByTeacher(classId, teacher);
         Announcement a = new Announcement();
         a.setTitle(title.trim());
         a.setContent(content.trim());
-        announcementService.save(a, userService.getByEmail(principal.getName()));
+        a.setPinned(pinned);
+        a.setStudyClass(sc);
+        announcementService.save(a, teacher);
 
         redirect.addFlashAttribute("message", "Announcement posted.");
         return "redirect:/announcements";
@@ -84,8 +118,13 @@ public class AnnouncementController {
 
     // ---------- teacher: edit ----------
     @GetMapping("/{id}/edit")
-    public String editForm(@PathVariable Long id, Model model) {
-        model.addAttribute("announcement", announcementService.findById(id));
+    public String editForm(@PathVariable Long id, Principal principal, Model model) {
+        User teacher = userService.getByEmail(principal.getName());
+        Announcement a = announcementService.findById(id);
+        studyClassService.verifyAccess(a.getStudyClass(), teacher);
+
+        model.addAttribute("announcement", a);
+        model.addAttribute("classes", studyClassService.findClassesForUser(teacher));
         model.addAttribute("formTitle", "Edit Announcement");
         model.addAttribute("formAction", "/announcements/" + id + "/edit");
         return "announcements-form";
@@ -93,19 +132,29 @@ public class AnnouncementController {
 
     @PostMapping("/{id}/edit")
     public String update(@PathVariable Long id,
+                         @RequestParam(required = false) Long classId,
                          @RequestParam String title,
                          @RequestParam String content,
+                         @RequestParam(defaultValue = "false") boolean pinned,
+                         Principal principal,
                          Model model,
                          RedirectAttributes redirect) {
+        User teacher = userService.getByEmail(principal.getName());
+        Announcement a = announcementService.findById(id);
+        studyClassService.verifyAccess(a.getStudyClass(), teacher);
+        List<StudyClass> classes = studyClassService.findClassesForUser(teacher);
 
-        String error = validate(title, content);
+        String error = validate(title, content, classId);
         if (error != null) {
-            return backToForm(title, content, "Edit Announcement", "/announcements/" + id + "/edit", error, model);
+            return backToForm(title, content, pinned, classId, classes,
+                    "Edit Announcement", "/announcements/" + id + "/edit", error, model);
         }
 
-        Announcement a = announcementService.findById(id);
+        StudyClass sc = studyClassService.findOwnedByTeacher(classId, teacher);
         a.setTitle(title.trim());
         a.setContent(content.trim());
+        a.setPinned(pinned);
+        a.setStudyClass(sc);
         announcementService.save(a, null);
 
         redirect.addFlashAttribute("message", "Announcement updated.");
@@ -114,7 +163,10 @@ public class AnnouncementController {
 
     // ---------- teacher: delete ----------
     @PostMapping("/{id}/delete")
-    public String delete(@PathVariable Long id, RedirectAttributes redirect) {
+    public String delete(@PathVariable Long id, Principal principal, RedirectAttributes redirect) {
+        User teacher = userService.getByEmail(principal.getName());
+        Announcement a = announcementService.findById(id);
+        studyClassService.verifyAccess(a.getStudyClass(), teacher);
         announcementService.delete(id);
         redirect.addFlashAttribute("message", "Announcement deleted.");
         return "redirect:/announcements";
@@ -124,33 +176,70 @@ public class AnnouncementController {
     @PostMapping("/{id}/comments")
     public String addComment(@PathVariable Long id,
                              @RequestParam String text,
+                             @RequestParam(required = false) String keyword,
+                             @RequestParam(required = false) Long classId,
                              Principal principal,
                              RedirectAttributes redirect) {
+        User user = userService.getByEmail(principal.getName());
+        Announcement a = announcementService.findById(id);
+        studyClassService.verifyAccess(a.getStudyClass(), user);
 
         if (text.isBlank()) {
             redirect.addFlashAttribute("error", "Comment cannot be empty.");
         } else if (text.trim().length() > 500) {
             redirect.addFlashAttribute("error", "Comment must be 500 characters or fewer.");
         } else {
-            commentService.add(id, text, userService.getByEmail(principal.getName()));
+            commentService.add(id, text, user);
         }
-        return "redirect:/announcements";
+        return redirectToAnnouncement(id, keyword, classId, redirect);
+    }
+
+    @PostMapping("/{id}/comments/{commentId}/delete")
+    public String deleteComment(@PathVariable Long id,
+                                @PathVariable Long commentId,
+                                @RequestParam(required = false) String keyword,
+                                @RequestParam(required = false) Long classId,
+                                Principal principal,
+                                RedirectAttributes redirect) {
+        User currentUser = userService.getByEmail(principal.getName());
+        Announcement a = announcementService.findById(id);
+        studyClassService.verifyAccess(a.getStudyClass(), currentUser);
+        commentService.delete(commentId, currentUser);
+        redirect.addFlashAttribute("message", "Comment deleted.");
+        return redirectToAnnouncement(id, keyword, classId, redirect);
     }
 
     // ---------- helpers ----------
-    private String validate(String title, String content) {
+    private String redirectToAnnouncement(Long id, String keyword, Long classId, RedirectAttributes redirect) {
+        if (keyword != null && !keyword.isBlank()) {
+            redirect.addAttribute("keyword", keyword);
+        }
+        if (classId != null) {
+            redirect.addAttribute("classId", classId);
+        }
+        return "redirect:/announcements#announcement-" + id;
+    }
+
+    private String validate(String title, String content, Long classId) {
+        if (classId == null) return "Please select a class.";
         if (title.isBlank() || content.isBlank()) return "Title and content are required.";
         if (title.trim().length() > 255) return "Title must be 255 characters or fewer.";
         if (content.trim().length() > 2000) return "Content must be 2000 characters or fewer.";
         return null;
     }
 
-    private String backToForm(String title, String content, String formTitle,
+    private String backToForm(String title, String content, boolean pinned, Long classId,
+                              List<StudyClass> classes, String formTitle,
                               String formAction, String error, Model model) {
         Announcement a = new Announcement();
         a.setTitle(title);
         a.setContent(content);
+        a.setPinned(pinned);
+        if (classId != null) {
+            classes.stream().filter(c -> c.getId().equals(classId)).findFirst().ifPresent(a::setStudyClass);
+        }
         model.addAttribute("announcement", a);
+        model.addAttribute("classes", classes);
         model.addAttribute("formTitle", formTitle);
         model.addAttribute("formAction", formAction);
         model.addAttribute("error", error);

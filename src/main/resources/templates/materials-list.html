@@ -1,72 +1,87 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<head>
-    <meta charset="UTF-8">
-    <title>Study Materials - StudyHub</title>
-    <link rel="stylesheet" th:href="@{/css/style.css}">
-    <script th:src="@{/js/theme.js}"></script>
-</head>
+<head th:replace="~{fragments/layout :: head('Study Materials')}"></head>
 <body>
-    <nav class="navbar">
-        <a th:href="@{/dashboard}" class="brand">StudyHub</a>
-        <div class="nav-links">
-            <a th:href="@{/dashboard}">Dashboard</a>
-            <a th:href="@{/announcements}">Announcements</a>
-            <a th:href="@{/assignments}">Assignments</a>
-            <a th:href="@{/materials}" class="active">Materials</a>
-            <button type="button" id="theme-toggle-btn" class="theme-toggle">🌙 Dark</button>
-            <form th:action="@{/logout}" method="post" style="display:inline; margin:0;">
-                <button type="submit" class="btn btn-secondary btn-sm">Log out</button>
-            </form>
-        </div>
-    </nav>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('materials')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
 
-    <div class="container">
-        <div class="header-row">
-            <h1>Study Materials Vault</h1>
-            <div sec:authorize="hasRole('TEACHER')">
-                <a th:href="@{/materials/upload}" class="btn btn-primary">+ Upload Material</a>
+        <main class="container">
+            <div class="header-row">
+                <h1>Materials Vault</h1>
+                <div sec:authorize="hasRole('TEACHER')">
+                    <a th:href="@{/materials/upload(classId=${selectedClassId})}" class="btn btn-primary">Upload Material</a>
+                </div>
             </div>
-        </div>
 
-        <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
-        <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+            <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
+            <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
 
-        <div th:if="${#lists.isEmpty(materials)}" class="card">
-            <p>No study materials uploaded yet.</p>
-        </div>
+            <!-- Search & Class Filter Bar -->
+            <div class="card" style="padding: 12px 14px;">
+                <form th:action="@{/materials}" method="get" class="filter-bar">
+                    <select name="classId" class="form-control" style="max-width: 220px;">
+                        <option value="">All Classes</option>
+                        <option th:each="c : ${classes}" th:value="${c.id}" th:text="${c.displayLabel}"
+                                th:selected="${selectedClassId != null and selectedClassId == c.id}">Class</option>
+                    </select>
+                    <input type="text" name="keyword" th:value="${keyword}" placeholder="Search study materials..." class="form-control" style="flex: 1; min-width: 180px;">
+                    <button type="submit" class="btn btn-primary">Filter</button>
+                    <a th:if="${(keyword != null and !keyword.isEmpty()) or selectedClassId != null}" th:href="@{/materials}" class="btn btn-secondary">Clear</a>
+                </form>
+            </div>
 
-        <div th:unless="${#lists.isEmpty(materials)}" class="card" style="padding: 0; overflow: hidden;">
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th>Material Title</th>
-                        <th>Original File Name</th>
-                        <th>Uploaded By</th>
-                        <th>Upload Date</th>
-                        <th style="width: 170px;">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr th:each="m : ${materials}">
-                        <td><strong th:text="${m.title}">Lesson 1 PDF</strong></td>
-                        <td th:text="${m.originalFileName}" style="color: #64748b; font-size: 0.9rem;">lesson1.pdf</td>
-                        <td th:text="${m.uploadedBy != null ? m.uploadedBy.name : 'Teacher'}">Teacher</td>
-                        <td th:text="${#temporals.format(m.uploadedAt, 'yyyy-MM-dd HH:mm')}">2026-11-18</td>
-                        <td>
-                            <div style="display: flex; gap: 6px; align-items: center;">
-                                <a th:href="@{/materials/{id}/download(id=${m.id})}" class="btn btn-primary btn-sm">⬇ Download</a>
-                                <div sec:authorize="hasRole('TEACHER')">
-                                    <form th:action="@{/materials/{id}/delete(id=${m.id})}" method="post" onsubmit="return confirm('Delete this material?');" style="display: inline; margin: 0;">
-                                        <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                                    </form>
-                                </div>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+            <div th:if="${#lists.isEmpty(materials)}" class="card">
+                <p th:if="${#lists.isEmpty(classes)}" class="muted-text" style="margin: 0;">
+                    <span sec:authorize="hasRole('TEACHER')">Create a class first on the <a th:href="@{/classes}">Classes</a> page before uploading materials.</span>
+                    <span sec:authorize="hasRole('STUDENT')">Join a class with a class code on the <a th:href="@{/classes}">Classes</a> page to access study materials.</span>
+                </p>
+                <p th:unless="${#lists.isEmpty(classes)}" class="muted-text" style="margin: 0;">No study materials found.</p>
+            </div>
+
+            <div th:unless="${#lists.isEmpty(materials)}" class="card" style="padding: 0; overflow: hidden;">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Material</th>
+                                <th>Class</th>
+                                <th>File Name</th>
+                                <th style="width: 90px;">Size</th>
+                                <th style="width: 150px;">Uploaded</th>
+                                <th style="width: 210px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="m : ${materials}">
+                                <td><strong th:text="${m.title}" style="color: var(--text-heading);">Lesson 1 PDF</strong></td>
+                                <td>
+                                    <span th:if="${m.studyClass != null}" th:text="${m.studyClass.name}" class="badge badge-class">Class</span>
+                                    <span th:if="${m.studyClass == null}" class="muted-text">—</span>
+                                </td>
+                                <td th:text="${m.originalFileName}" class="muted-text" style="font-size: 0.86rem;">lesson1.pdf</td>
+                                <td th:text="${m.formattedSize}" class="muted-text tabular" style="font-size: 0.84rem;">—</td>
+                                <td class="muted-text tabular" style="font-size: 0.84rem;" th:text="${#temporals.format(m.uploadedAt, 'yyyy-MM-dd HH:mm')}">2026-11-18</td>
+                                <td>
+                                    <div style="display: flex; gap: 6px; align-items: center;">
+                                        <a th:if="${m.pdf}" th:href="@{/materials/{id}/view(id=${m.id})}" target="_blank" class="btn btn-secondary btn-sm">Preview</a>
+                                        <a th:href="@{/materials/{id}/download(id=${m.id})}" class="btn btn-primary btn-sm">Download</a>
+                                        <div sec:authorize="hasRole('TEACHER')">
+                                            <form th:action="@{/materials/{id}/delete(id=${m.id})}" method="post" onsubmit="return confirm('Delete this material?');" style="display: inline; margin: 0;">
+                                                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
     </div>
+</div>
 </body>
 </html>

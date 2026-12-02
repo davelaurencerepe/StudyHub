@@ -33,18 +33,17 @@ public class AuthController {
                            @RequestParam String email,
                            @RequestParam String password,
                            @RequestParam String confirmPassword,
-                           @RequestParam(defaultValue = "STUDENT") String role,
                            Model model) {
 
         model.addAttribute("name", name);
         model.addAttribute("email", email);
-        model.addAttribute("role", role);
 
         if (name.isBlank() || email.isBlank() || password.isBlank()) {
             model.addAttribute("error", "Please fill in all fields.");
             return "register";
         }
-        if (!email.contains("@")) {
+        String normalizedEmail = email.trim().toLowerCase();
+        if (!normalizedEmail.contains("@") || !normalizedEmail.contains(".")) {
             model.addAttribute("error", "Please enter a valid email address.");
             return "register";
         }
@@ -56,13 +55,13 @@ public class AuthController {
             model.addAttribute("error", "Passwords do not match.");
             return "register";
         }
-        if (userService.emailExists(email.trim().toLowerCase())) {
+        if (userService.emailExists(normalizedEmail)) {
             model.addAttribute("error", "That email is already registered.");
             return "register";
         }
 
-        Role userRole = "TEACHER".equalsIgnoreCase(role) ? Role.TEACHER : Role.STUDENT;
-        userService.registerUser(name.trim(), email.trim().toLowerCase(), password, userRole);
+        // Public registration always creates a STUDENT account; teachers are provisioned separately.
+        userService.registerStudent(name.trim(), normalizedEmail, password);
         return "redirect:/login?registered";
     }
 }

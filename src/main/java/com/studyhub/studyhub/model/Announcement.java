@@ -26,9 +26,15 @@ public class Announcement {
 
     private LocalDateTime postedAt = LocalDateTime.now();
 
+    private Boolean pinned = false;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     private User author;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "class_id")
+    private StudyClass studyClass;
 
     public Announcement() {}
 
@@ -40,6 +46,10 @@ public class Announcement {
     public void setContent(String content) { this.content = content; }
     public LocalDateTime getPostedAt() { return postedAt; }
     public void setPostedAt(LocalDateTime postedAt) { this.postedAt = postedAt; }
+    public boolean isPinned() { return Boolean.TRUE.equals(pinned); }
+    public void setPinned(boolean pinned) { this.pinned = pinned; }
     public User getAuthor() { return author; }
     public void setAuthor(User author) { this.author = author; }
+    public StudyClass getStudyClass() { return studyClass; }
+    public void setStudyClass(StudyClass studyClass) { this.studyClass = studyClass; }
 }

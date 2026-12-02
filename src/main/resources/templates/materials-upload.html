@@ -1,50 +1,50 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <title>Upload Material - StudyHub</title>
-    <link rel="stylesheet" th:href="@{/css/style.css}">
-    <script th:src="@{/js/theme.js}"></script>
-</head>
+<head th:replace="~{fragments/layout :: head('Upload Material')}"></head>
 <body>
-    <nav class="navbar">
-        <a th:href="@{/dashboard}" class="brand">StudyHub</a>
-        <div class="nav-links">
-            <a th:href="@{/dashboard}">Dashboard</a>
-            <a th:href="@{/announcements}">Announcements</a>
-            <a th:href="@{/assignments}">Assignments</a>
-            <a th:href="@{/materials}" class="active">Materials</a>
-            <button type="button" id="theme-toggle-btn" class="theme-toggle">🌙 Dark</button>
-            <form th:action="@{/logout}" method="post" style="display:inline; margin:0;">
-                <button type="submit" class="btn btn-secondary btn-sm">Log out</button>
-            </form>
-        </div>
-    </nav>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('materials')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
 
-    <div class="container" style="max-width: 600px;">
-        <div class="card">
-            <h1 style="margin-top: 0; font-size: 1.5rem;">Upload Study Material</h1>
-            <p style="color: #64748b; font-size: 0.9rem; margin-top: 0;">Upload lecture notes, slides, or reading materials (PDF, DOC, DOCX — max 10 MB).</p>
+        <main class="container" style="max-width: 600px;">
+            <div class="card">
+                <h1 style="margin: 0 0 6px 0; font-size: 1.35rem;">Upload Study Material</h1>
+                <p class="muted-text" style="font-size: 0.875rem; margin: 0 0 18px 0;">
+                    Supported formats: PDF, DOC, DOCX (up to 10 MB).
+                </p>
 
-            <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+                <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
 
-            <form th:action="@{/materials/upload}" method="post" enctype="multipart/form-data">
-                <div class="form-group">
-                    <label for="title">Material Title *</label>
-                    <input type="text" id="title" name="title" th:value="${title}" required class="form-control" placeholder="e.g. Chapter 1 Notes">
-                </div>
+                <form th:action="@{/materials/upload}" method="post" enctype="multipart/form-data">
+                    <div class="form-group">
+                        <label for="classId">Class *</label>
+                        <select id="classId" name="classId" required class="form-control">
+                            <option value="" disabled th:selected="${selectedClassId == null}">Select a class...</option>
+                            <option th:each="c : ${classes}" th:value="${c.id}" th:text="${c.displayLabel}"
+                                    th:selected="${selectedClassId != null and selectedClassId == c.id}">Class</option>
+                        </select>
+                    </div>
 
-                <div class="form-group">
-                    <label for="file">Select File *</label>
-                    <input type="file" id="file" name="file" accept=".pdf,.doc,.docx" required class="form-control">
-                </div>
+                    <div class="form-group">
+                        <label for="title">Material Title *</label>
+                        <input type="text" id="title" name="title" th:value="${title}" required maxlength="255" class="form-control" placeholder="e.g. Chapter 1 Notes">
+                    </div>
 
-                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
-                    <a th:href="@{/materials}" class="btn btn-secondary">Cancel</a>
-                    <button type="submit" class="btn btn-primary">Upload File</button>
-                </div>
-            </form>
-        </div>
+                    <div class="form-group">
+                        <label for="file">Select File *</label>
+                        <input type="file" id="file" name="file" accept=".pdf,.doc,.docx" required class="form-control">
+                    </div>
+
+                    <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px;">
+                        <a th:href="@{/materials}" class="btn btn-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-primary">Upload File</button>
+                    </div>
+                </form>
+            </div>
+        </main>
     </div>
+</div>
 </body>
 </html>

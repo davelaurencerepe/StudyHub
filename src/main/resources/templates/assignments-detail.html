@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('Assignment Details')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('assignments')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
+
+        <main class="container" style="max-width: 960px;">
+            <div class="header-row">
+                <div>
+                    <a th:href="@{/assignments}" class="back-link">
+                        <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m15 18-6-6 6-6"/>
+                        </svg>
+                        <span>Back to Assignments</span>
+                    </a>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <h1 th:text="${assignment.title}" style="margin: 0;">Assignment Title</h1>
+                        <span th:if="${assignment.quiz}" class="badge badge-pinned">Quiz Form</span>
+                        <span th:if="${assignment.studyClass != null}" th:text="${assignment.studyClass.displayLabel}" class="badge badge-class">Class</span>
+                    </div>
+                </div>
+                <div sec:authorize="hasRole('TEACHER')" style="display: flex; gap: 8px;">
+                    <a th:href="@{/assignments/{id}/edit(id=${assignment.id})}" class="btn btn-secondary">Edit Details</a>
+                </div>
+            </div>
+
+            <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
+            <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+
+            <!-- Instructions Card -->
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+                    <span class="muted-text tabular" style="font-size: 0.875rem;">
+                        Due <strong th:text="${#temporals.format(assignment.dueDate, 'MMMM d, yyyy')}">December 10, 2026</strong>
+                        <span th:if="${assignment.createdBy != null}">
+                            &middot; Posted by <strong th:text="${assignment.createdBy.name}">Teacher</strong>
+                        </span>
+                    </span>
+                    <div>
+                        <span th:if="${daysLeft < 0}" class="badge badge-overdue tabular">
+                            Past Due (<span th:text="${-daysLeft}">1</span>d)
+                        </span>
+                        <span th:if="${daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                        <span th:if="${daysLeft > 0}" class="badge badge-pending tabular">
+                            <span th:text="${daysLeft}">3</span> days left
+                        </span>
+                    </div>
+                </div>
+
+                <p th:if="${assignment.description != null and !assignment.description.isEmpty()}"
+                   th:text="${assignment.description}"
+                   style="white-space: pre-wrap; margin: 0;"></p>
+                <p th:if="${assignment.description == null or assignment.description.isEmpty()}"
+                   class="muted-text" style="margin: 0;">No additional instructions provided.</p>
+            </div>
+
+            <!-- ==================== STUDENT: FILE ASSIGNMENT SUBMISSION ==================== -->
+            <div sec:authorize="hasRole('STUDENT')" th:if="${!assignment.quiz}" class="card">
+                <div class="card-header">
+                    <h2>Your Submission</h2>
+                    <span th:if="${done}" class="badge badge-done">Submitted</span>
+                    <span th:unless="${done}" class="badge badge-pending">File Required</span>
+                </div>
+
+                <!-- Already submitted view -->
+                <div th:if="${done and taskStatus != null}">
+                    <div class="submission-box">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div>
+                                <strong th:text="${taskStatus.originalFileName}" style="color: var(--text-heading);">work.pdf</strong>
+                                <div class="muted-text tabular" style="font-size: 0.8rem; margin-top: 2px;">
+                                    <span th:text="${taskStatus.formattedSize}">240 KB</span>
+                                    <span th:if="${taskStatus.submittedAt != null}">
+                                        &middot; Submitted <span th:text="${#temporals.format(taskStatus.submittedAt, 'MMMM d, yyyy HH:mm')}">Date</span>
+                                    </span>
+                                </div>
+                                <div th:if="${taskStatus.submissionNote != null}" class="muted-text" style="font-size: 0.84rem; margin-top: 6px;">
+                                    Note: <span th:text="${taskStatus.submissionNote}">Note</span>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <a th:if="${taskStatus.hasFile()}"
+                                   th:href="@{/assignments/{id}/submission/{sid}/download(id=${assignment.id}, sid=${taskStatus.id})}"
+                                   class="btn btn-secondary btn-sm">Download File</a>
+                                <form th:action="@{/assignments/{id}/unsubmit(id=${assignment.id})}" method="post"
+                                      onsubmit="return confirm('Undo submission and remove your uploaded file?');" style="margin: 0;">
+                                    <button type="submit" class="btn btn-danger btn-sm">Unsubmit</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <form th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data" style="margin-top: 16px;">
+                        <div class="form-group">
+                            <label for="replaceFile">Replace submitted file</label>
+                            <input type="file" id="replaceFile" name="file" required
+                                   accept=".pdf,.doc,.docx,.txt,.zip,.png,.jpg,.jpeg" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label for="replaceNote">Note to teacher (optional)</label>
+                            <input type="text" id="replaceNote" name="note" maxlength="500"
+                                   th:value="${taskStatus.submissionNote}" class="form-control" placeholder="Updated file note...">
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm">Upload Replacement</button>
+                    </form>
+                </div>
+
+                <!-- Not submitted yet: file required -->
+                <div th:unless="${done}">
+                    <p class="muted-text" style="margin: 0 0 14px 0; font-size: 0.86rem;">
+                        Attach a file based on your teacher's instructions to submit this assignment (PDF, DOC, DOCX, TXT, ZIP, PNG, JPG — max 10 MB).
+                    </p>
+                    <form th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data">
+                        <div class="form-group">
+                            <label for="file">Submission File *</label>
+                            <input type="file" id="file" name="file" required
+                                   accept=".pdf,.doc,.docx,.txt,.zip,.png,.jpg,.jpeg" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label for="note">Note to teacher (optional)</label>
+                            <input type="text" id="note" name="note" maxlength="500" class="form-control" placeholder="Add a short note about your submission...">
+                        </div>
+                        <button type="submit" class="btn btn-primary">Submit Assignment</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- ==================== STUDENT: QUIZ VIEW ==================== -->
+            <div sec:authorize="hasRole('STUDENT')" th:if="${assignment.quiz}" class="card">
+                <div th:if="${quizSubmission == null}">
+                    <div class="card-header">
+                        <h2>Quiz Form</h2>
+                        <span class="badge badge-pending" th:text="${#lists.size(questions) + ' questions'}">0 questions</span>
+                    </div>
+                    <p class="muted-text" style="margin: 0 0 14px 0;">
+                        This quiz opens in fullscreen mode. Opening new tabs, switching to or covering this page with other websites, and copy/paste attempts are recorded and visible to your teacher.
+                    </p>
+                    <a th:href="@{/assignments/{id}/quiz(id=${assignment.id})}" class="btn btn-primary">Open Fullscreen Quiz</a>
+                </div>
+
+                <div th:if="${quizSubmission != null}">
+                    <div class="card-header">
+                        <h2>Your Quiz Result</h2>
+                        <span class="badge badge-done tabular"
+                              th:text="${quizSubmission.score + ' / ' + quizSubmission.maxScore + ' (' + quizSubmission.percentScore + '%)'}">0 / 0</span>
+                    </div>
+                    <p class="muted-text tabular" style="margin: 0 0 16px 0; font-size: 0.84rem;">
+                        Submitted <span th:text="${#temporals.format(quizSubmission.submittedAt, 'MMMM d, yyyy HH:mm')}">Date</span>
+                    </p>
+
+                    <div th:each="ans, iter : ${quizAnswers}" class="submission-box">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                            <strong th:text="${iter.count + '. ' + ans.question.prompt}">Question</strong>
+                            <span th:if="${ans.correct}" class="badge badge-done tabular" th:text="${'+' + ans.pointsEarned + ' pt'}">+1</span>
+                            <span th:unless="${ans.correct}" class="badge badge-overdue tabular">0 pt</span>
+                        </div>
+                        <div class="muted-text" style="font-size: 0.84rem; margin-top: 6px;">
+                            Your answer:
+                            <strong th:text="${ans.studentAnswer != null and !ans.studentAnswer.isEmpty() ? ans.studentAnswer : '(No answer)'}">A</strong>
+                            <span th:if="${!ans.correct}">
+                                &middot; Correct answer: <strong th:text="${ans.question.correctAnswer}">B</strong>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TEACHER: FILE ASSIGNMENT SUBMISSIONS ==================== -->
+            <div sec:authorize="hasRole('TEACHER')" th:if="${!assignment.quiz}" class="card">
+                <div class="card-header" style="margin-bottom: 10px;">
+                    <h2>Student Submissions</h2>
+                    <span class="muted-text tabular" style="font-size: 0.85rem;">
+                        <strong th:text="${doneCount}">0</strong> / <strong th:text="${studentCount}">0</strong> submitted
+                        (<strong th:text="${percent}">0</strong>%)
+                    </span>
+                </div>
+                <div class="progress-bar-container" style="margin-bottom: 16px;">
+                    <div class="progress-bar-fill" th:style="'width:' + ${percent} + '%'"></div>
+                </div>
+
+                <p th:if="${#lists.isEmpty(studentRows)}" class="muted-text" style="margin: 0;">No students enrolled in this class yet.</p>
+
+                <div th:unless="${#lists.isEmpty(studentRows)}" class="table-responsive" style="border: 1px solid var(--border); border-radius: 8px; overflow: hidden;">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th style="width: 110px;">Status</th>
+                                <th>Submitted File &amp; Note</th>
+                                <th style="width: 120px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="row : ${studentRows}">
+                                <td>
+                                    <div style="font-weight: 500; color: var(--text-heading);" th:text="${row.student.name}">Student Name</div>
+                                    <div class="muted-text" style="font-size: 0.8rem;" th:text="${row.student.email}">student@studyhub.com</div>
+                                </td>
+                                <td>
+                                    <span th:if="${row.done}" class="badge badge-done">Submitted</span>
+                                    <span th:unless="${row.done}" class="badge badge-pending">Pending</span>
+                                </td>
+                                <td>
+                                    <div th:if="${row.taskStatus != null and row.taskStatus.hasFile()}">
+                                        <strong th:text="${row.taskStatus.originalFileName}" style="font-size: 0.86rem;">file.pdf</strong>
+                                        <div class="muted-text tabular" style="font-size: 0.78rem;">
+                                            <span th:text="${row.taskStatus.formattedSize}">120 KB</span>
+                                            <span th:if="${row.taskStatus.submittedAt != null}"
+                                                  th:text="${' · ' + #temporals.format(row.taskStatus.submittedAt, 'MMM d, yyyy HH:mm')}"></span>
+                                        </div>
+                                        <div th:if="${row.taskStatus.submissionNote != null}" class="muted-text" style="font-size: 0.8rem; margin-top: 2px;" th:text="${row.taskStatus.submissionNote}"></div>
+                                    </div>
+                                    <span th:unless="${row.taskStatus != null and row.taskStatus.hasFile()}" class="muted-text" style="font-size: 0.82rem;">No file uploaded</span>
+                                </td>
+                                <td>
+                                    <a th:if="${row.taskStatus != null and row.taskStatus.hasFile()}"
+                                       th:href="@{/assignments/{id}/submission/{sid}/download(id=${assignment.id}, sid=${row.taskStatus.id})}"
+                                       class="btn btn-primary btn-sm">Download</a>
+                                    <span th:unless="${row.taskStatus != null and row.taskStatus.hasFile()}" class="muted-text">—</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ==================== TEACHER: QUIZ SCORES & INTEGRITY REPORT ==================== -->
+            <div sec:authorize="hasRole('TEACHER')" th:if="${assignment.quiz}">
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Submitted</div>
+                        <div class="stat-value" th:text="${quizReport.submittedCount + ' / ' + quizReport.enrolledCount}">0 / 0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Total Score</div>
+                        <div class="stat-value" th:text="${quizReport.maxScore + ' pts'}">0 pts</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Average Score</div>
+                        <div class="stat-value" th:text="${#numbers.formatDecimal(quizReport.averageScore, 1, 1) + ' (' + quizReport.averagePercent + '%)'}">0.0</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Questions</div>
+                        <div class="stat-value" th:text="${quizReport.totalQuestions}">0</div>
+                    </div>
+                </div>
+
+                <div class="card" style="padding: 0; overflow: hidden;">
+                    <div class="card-header" style="padding: 16px 20px 12px 20px; margin-bottom: 0;">
+                        <h2>Student Scores &amp; Integrity Monitoring</h2>
+                    </div>
+
+                    <p th:if="${#lists.isEmpty(quizReport.rows)}" class="muted-text" style="margin: 0; padding: 0 20px 18px 20px;">
+                        No students enrolled in this class yet.
+                    </p>
+
+                    <div th:unless="${#lists.isEmpty(quizReport.rows)}" class="table-responsive">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th style="width: 130px;">Total Score</th>
+                                    <th style="width: 110px;">New Tab / Hid</th>
+                                    <th style="width: 120px;">Covered / Blur</th>
+                                    <th style="width: 110px;">Exit FS</th>
+                                    <th>Copy / Paste Attempts &amp; Text</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="row : ${quizReport.rows}">
+                                    <td>
+                                        <div style="font-weight: 500; color: var(--text-heading);" th:text="${row.student.name}">Student</div>
+                                        <div class="muted-text" style="font-size: 0.78rem;" th:text="${row.student.email}">student@studyhub.com</div>
+                                    </td>
+                                    <td class="tabular">
+                                        <strong th:if="${row.submission != null}"
+                                                th:text="${row.submission.score + ' / ' + row.submission.maxScore + ' (' + row.submission.percentScore + '%)'}">10 / 10</strong>
+                                        <span th:if="${row.submission == null}" class="badge badge-pending">Not submitted</span>
+                                    </td>
+                                    <td class="tabular">
+                                        <span th:if="${row.tabSwitches > 0}" class="badge badge-overdue" th:text="${row.tabSwitches}">0</span>
+                                        <span th:if="${row.tabSwitches == 0}" class="muted-text">0</span>
+                                    </td>
+                                    <td class="tabular">
+                                        <span th:if="${row.windowCovered > 0}" class="badge badge-overdue" th:text="${row.windowCovered}">0</span>
+                                        <span th:if="${row.windowCovered == 0}" class="muted-text">0</span>
+                                    </td>
+                                    <td class="tabular">
+                                        <span th:if="${row.fullscreenExits > 0}" class="badge badge-pending" th:text="${row.fullscreenExits}">0</span>
+                                        <span th:if="${row.fullscreenExits == 0}" class="muted-text">0</span>
+                                    </td>
+                                    <td>
+                                        <div th:if="${row.copyPasteAttempts > 0}">
+                                            <span class="badge badge-overdue tabular" th:text="${row.copyPasteAttempts + ' attempt(s)'}">1</span>
+                                            <ul th:unless="${#lists.isEmpty(row.copiedTexts)}" class="integrity-log-list">
+                                                <li th:each="txt : ${row.copiedTexts}" th:text="${txt}">COPY: "question text"</li>
+                                            </ul>
+                                        </div>
+                                        <span th:if="${row.copyPasteAttempts == 0}" class="badge badge-done">Clean</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('Error')}"></head>
+<body>
+<div sec:authorize="isAuthenticated()" class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
+        <main class="container" style="max-width: 560px; margin-top: 48px;">
+            <div class="card" style="text-align: center; padding: 36px 24px;">
+                <span class="badge badge-overdue" style="margin-bottom: 12px;"
+                      th:text="${status != null ? 'HTTP ' + status : 'Error'}">Error</span>
+                <h1 th:text="${title != null ? title : 'Something went wrong'}" style="margin: 0 0 8px 0; font-size: 1.35rem;">Error</h1>
+                <p class="muted-text" th:text="${message != null ? message : 'Please check your request and try again.'}"
+                   style="margin: 0 0 22px 0;">An error occurred.</p>
+                <a th:href="@{/dashboard}" class="btn btn-primary">Return to Dashboard</a>
+            </div>
+        </main>
+    </div>
+</div>
+
+<div sec:authorize="isAnonymous()" class="auth-page">
+    <div class="card auth-card" style="text-align: center; max-width: 460px;">
+        <span class="badge badge-overdue" style="margin-bottom: 12px;"
+              th:text="${status != null ? 'HTTP ' + status : 'Error'}">Error</span>
+        <h1 th:text="${title != null ? title : 'Something went wrong'}" style="margin: 0 0 8px 0; font-size: 1.35rem;">Error</h1>
+        <p class="muted-text" th:text="${message != null ? message : 'Please check your request and try again.'}"
+           style="margin: 0 0 22px 0;">An error occurred.</p>
+        <a th:href="@{/login}" class="btn btn-primary">Go to Sign In</a>
+    </div>
+</div>
+</body>
+</html>

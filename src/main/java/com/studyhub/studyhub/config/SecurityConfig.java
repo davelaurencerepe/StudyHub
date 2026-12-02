@@ -2,7 +2,6 @@ package com.studyhub.studyhub.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -21,16 +20,22 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-            .csrf(csrf -> csrf.disable())
-            .httpBasic(Customizer.withDefaults())
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/login", "/register", "/css/**", "/js/**", "/error").permitAll()
                 // teacher-only pages and actions
                 .requestMatchers(
+                    "/classes/new", "/classes/*/regenerate-code", "/classes/*/delete",
                     "/announcements/new", "/announcements/*/edit", "/announcements/*/delete",
-                    "/assignments/new", "/assignments/*/edit", "/assignments/*/delete",
+                    "/assignments/new", "/assignments/quiz/new", "/assignments/*/edit", "/assignments/*/delete",
                     "/materials/upload", "/materials/*/delete"
                 ).hasRole("TEACHER")
+                // student-only actions
+                .requestMatchers(
+                    "/classes/join", "/classes/*/leave",
+                    "/tasks/*/toggle",
+                    "/assignments/*/submit", "/assignments/*/unsubmit",
+                    "/assignments/*/quiz", "/assignments/*/quiz/proctor", "/assignments/*/quiz/submit"
+                ).hasRole("STUDENT")
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form

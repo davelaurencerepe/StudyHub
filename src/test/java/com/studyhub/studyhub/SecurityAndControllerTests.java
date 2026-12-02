@@ -1,0 +1,405 @@
+package com.studyhub.studyhub;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.studyhub.studyhub.config.SecurityConfig;
+import com.studyhub.studyhub.controller.AnnouncementController;
+import com.studyhub.studyhub.controller.AssignmentController;
+import com.studyhub.studyhub.controller.AuthController;
+import com.studyhub.studyhub.controller.CurrentUserAdvice;
+import com.studyhub.studyhub.controller.DashboardController;
+import com.studyhub.studyhub.controller.GlobalExceptionHandler;
+import com.studyhub.studyhub.controller.MaterialController;
+import com.studyhub.studyhub.controller.ProfileController;
+import com.studyhub.studyhub.controller.QuizController;
+import com.studyhub.studyhub.controller.StudyClassController;
+import com.studyhub.studyhub.controller.TaskController;
+import com.studyhub.studyhub.model.Announcement;
+import com.studyhub.studyhub.model.Assignment;
+import com.studyhub.studyhub.model.AssignmentType;
+import com.studyhub.studyhub.model.Comment;
+import com.studyhub.studyhub.model.IntegrityEventType;
+import com.studyhub.studyhub.model.Material;
+import com.studyhub.studyhub.model.QuestionType;
+import com.studyhub.studyhub.model.QuizQuestion;
+import com.studyhub.studyhub.model.QuizSubmission;
+import com.studyhub.studyhub.model.Role;
+import com.studyhub.studyhub.model.StudyClass;
+import com.studyhub.studyhub.model.TaskStatus;
+import com.studyhub.studyhub.model.User;
+import com.studyhub.studyhub.service.AnnouncementService;
+import com.studyhub.studyhub.service.AssignmentService;
+import com.studyhub.studyhub.service.CommentService;
+import com.studyhub.studyhub.service.FileStorageService;
+import com.studyhub.studyhub.service.MaterialService;
+import com.studyhub.studyhub.service.QuizService;
+import com.studyhub.studyhub.service.StudyClassService;
+import com.studyhub.studyhub.service.TaskStatusService;
+import com.studyhub.studyhub.service.UserService;
+
+@WebMvcTest(controllers = {
+        AuthController.class,
+        DashboardController.class,
+        StudyClassController.class,
+        AnnouncementController.class,
+        AssignmentController.class,
+        QuizController.class,
+        TaskController.class,
+        MaterialController.class,
+        ProfileController.class,
+        CurrentUserAdvice.class,
+        GlobalExceptionHandler.class
+})
+@Import(SecurityConfig.class)
+class SecurityAndControllerTests {
+
+    @Autowired private MockMvc mockMvc;
+
+    @MockitoBean private UserService userService;
+    @MockitoBean private StudyClassService studyClassService;
+    @MockitoBean private AnnouncementService announcementService;
+    @MockitoBean private CommentService commentService;
+    @MockitoBean private AssignmentService assignmentService;
+    @MockitoBean private TaskStatusService taskStatusService;
+    @MockitoBean private QuizService quizService;
+    @MockitoBean private MaterialService materialService;
+    @MockitoBean private FileStorageService fileStorageService;
+
+    @Test
+    void unauthenticatedDashboardRedirectsToLogin() throws Exception {
+        mockMvc.perform(get("/dashboard"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login"));
+    }
+
+    @Test
+    void loginAndRegisterPagesRender() throws Exception {
+        mockMvc.perform(get("/login")).andExpect(status().isOk()).andExpect(view().name("login"));
+        mockMvc.perform(get("/register")).andExpect(status().isOk()).andExpect(view().name("register"));
+    }
+
+    @Test
+    void publicRegisterAlwaysCreatesStudentIgnoringRoleParam() throws Exception {
+        when(userService.emailExists("alice@studyhub.com")).thenReturn(false);
+
+        mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("name", "Alice")
+                        .param("email", "alice@studyhub.com")
+                        .param("password", "secret123")
+                        .param("confirmPassword", "secret123")
+                        .param("role", "TEACHER"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?registered"));
+
+        verify(userService).registerStudent("Alice", "alice@studyhub.com", "secret123");
+        verify(userService, never()).registerUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void studentCannotAccessTeacherRoutes() throws Exception {
+        mockMvc.perform(get("/assignments/new").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/assignments/quiz/new").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/classes/new").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void teacherWithNoClassesIsRedirectedToCreateClassFirst() throws Exception {
+        User teacher = makeUser(1L, "teacher@studyhub.com", Role.TEACHER);
+        when(userService.getByEmail("teacher@studyhub.com")).thenReturn(teacher);
+        when(studyClassService.findClassesForUser(teacher)).thenReturn(List.of());
+
+        mockMvc.perform(get("/assignments/new").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/classes?needClass=1"));
+        mockMvc.perform(get("/assignments/quiz/new").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/classes?needClass=1"));
+    }
+
+    @Test
+    void postWithoutCsrfTokenIsRejected() throws Exception {
+        mockMvc.perform(post("/assignments/new")
+                        .with(user("teacher@studyhub.com").roles("TEACHER"))
+                        .param("classId", "100")
+                        .param("title", "Homework 1")
+                        .param("dueDate", "2026-12-20"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void teacherCanCreateQuizFormAndStudentCanTakeAndLogProctoring() throws Exception {
+        User teacher = makeUser(1L, "teacher@studyhub.com", Role.TEACHER);
+        User student = makeUser(2L, "student@studyhub.com", Role.STUDENT);
+        StudyClass sc = makeClass(100L, teacher, "K4M9P2");
+
+        Assignment quiz = new Assignment();
+        quiz.setId(50L);
+        quiz.setTitle("Midterm Quiz");
+        quiz.setDueDate(LocalDate.of(2026, 12, 11));
+        quiz.setType(AssignmentType.QUIZ);
+        quiz.setStudyClass(sc);
+
+        QuizQuestion q = new QuizQuestion();
+        q.setId(99L);
+        q.setAssignment(quiz);
+        q.setQuestionOrder(1);
+        q.setPrompt("What is Java?");
+        q.setQuestionType(QuestionType.MULTIPLE_CHOICE);
+        q.setOptionA("Language");
+        q.setOptionB("Coffee");
+        q.setCorrectAnswer("A");
+        q.setPoints(5);
+
+        when(userService.getByEmail("teacher@studyhub.com")).thenReturn(teacher);
+        when(userService.getByEmail("student@studyhub.com")).thenReturn(student);
+        when(studyClassService.findClassesForUser(teacher)).thenReturn(List.of(sc));
+        when(studyClassService.findOwnedByTeacher(100L, teacher)).thenReturn(sc);
+        when(assignmentService.save(any(Assignment.class), eq(teacher))).thenReturn(quiz);
+        when(assignmentService.findById(50L)).thenReturn(quiz);
+        when(quizService.getSubmission(quiz, student)).thenReturn(Optional.empty());
+        when(quizService.getQuestions(quiz)).thenReturn(List.of(q));
+
+        mockMvc.perform(get("/assignments/quiz/new").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("quiz-form"));
+
+        mockMvc.perform(post("/assignments/quiz/new")
+                        .with(user("teacher@studyhub.com").roles("TEACHER"))
+                        .with(csrf())
+                        .param("classId", "100")
+                        .param("title", "Midterm Quiz")
+                        .param("dueDate", "2026-12-11")
+                        .param("prompts", "What is Java?")
+                        .param("questionTypes", "MULTIPLE_CHOICE")
+                        .param("optionAs", "Language")
+                        .param("optionBs", "Coffee")
+                        .param("correctAnswers", "A")
+                        .param("points", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/50"));
+
+        mockMvc.perform(get("/assignments/50/quiz").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("quiz-take"))
+                .andExpect(content().string(containsString("December 11, 2026")))
+                .andExpect(content().string(containsString("Start Quiz in Fullscreen")));
+
+        mockMvc.perform(post("/assignments/50/quiz/proctor")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventType\":\"COPY_ATTEMPT\",\"detail\":\"What is Java?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+
+        verify(quizService).logIntegrityEvent(quiz, student, IntegrityEventType.COPY_ATTEMPT, "What is Java?");
+
+        QuizSubmission sub = new QuizSubmission();
+        sub.setScore(5);
+        sub.setMaxScore(5);
+        when(quizService.submitQuiz(eq(quiz), eq(student), any(), any())).thenReturn(sub);
+
+        mockMvc.perform(post("/assignments/50/quiz/submit")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf())
+                        .param("answer_99", "A"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/50"));
+    }
+
+    @Test
+    void studentCanSubmitFileAndUnsubmitAndCannotBlindToggle() throws Exception {
+        User teacher = makeUser(1L, "teacher@studyhub.com", Role.TEACHER);
+        User student = makeUser(2L, "student@studyhub.com", Role.STUDENT);
+        StudyClass sc = makeClass(100L, teacher, "K4M9P2");
+
+        Assignment task = new Assignment();
+        task.setId(20L);
+        task.setTitle("Lab Report");
+        task.setDueDate(LocalDate.of(2026, 12, 11));
+        task.setType(AssignmentType.TASK);
+        task.setStudyClass(sc);
+
+        when(userService.getByEmail("student@studyhub.com")).thenReturn(student);
+        when(assignmentService.findById(20L)).thenReturn(task);
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "report.pdf", "application/pdf",
+                "%PDF-1.4\nreport".getBytes(StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/assignments/20/submit")
+                        .file(file)
+                        .param("note", "Attached")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/20"));
+
+        verify(taskStatusService).submitFile(eq(student), eq(task), any(), eq("Attached"));
+
+        mockMvc.perform(post("/assignments/20/unsubmit")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/20"));
+
+        verify(taskStatusService).unsubmit(student, task);
+
+        mockMvc.perform(post("/tasks/20/toggle")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/20"))
+                .andExpect(flash().attributeExists("error"));
+    }
+
+    @Test
+    void mainPagesRenderSidebarDueDatesInWordsAndQuizReport() throws Exception {
+        User student = makeUser(2L, "student@studyhub.com", Role.STUDENT);
+        User teacher = makeUser(1L, "teacher@studyhub.com", Role.TEACHER);
+        StudyClass sc = makeClass(100L, teacher, "K4M9P2");
+
+        Announcement ann = new Announcement();
+        ann.setId(10L);
+        ann.setTitle("Welcome");
+        ann.setContent("First day");
+        ann.setPinned(true);
+        ann.setAuthor(teacher);
+        ann.setStudyClass(sc);
+        ann.setPostedAt(LocalDateTime.now());
+
+        Comment c = new Comment();
+        c.setId(5L);
+        c.setAuthor(student);
+        c.setAnnouncement(ann);
+        c.setText("Thanks!");
+        c.setCreatedAt(LocalDateTime.now());
+
+        Assignment asgn = new Assignment();
+        asgn.setId(20L);
+        asgn.setTitle("Essay 1");
+        asgn.setDueDate(LocalDate.of(2026, 12, 11));
+        asgn.setType(AssignmentType.TASK);
+        asgn.setCreatedBy(teacher);
+        asgn.setStudyClass(sc);
+
+        Assignment quiz = new Assignment();
+        quiz.setId(50L);
+        quiz.setTitle("Quiz 1");
+        quiz.setDueDate(LocalDate.of(2026, 12, 15));
+        quiz.setType(AssignmentType.QUIZ);
+        quiz.setCreatedBy(teacher);
+        quiz.setStudyClass(sc);
+
+        Material mat = new Material();
+        mat.setId(30L);
+        mat.setTitle("Syllabus");
+        mat.setOriginalFileName("syllabus.pdf");
+        mat.setContentType("application/pdf");
+        mat.setFileSize(2048L);
+        mat.setUploadedBy(teacher);
+        mat.setStudyClass(sc);
+        mat.setUploadedAt(LocalDateTime.now());
+
+        when(userService.getByEmail("student@studyhub.com")).thenReturn(student);
+        when(userService.getByEmail("teacher@studyhub.com")).thenReturn(teacher);
+
+        when(studyClassService.findClassesForUser(student)).thenReturn(List.of(sc));
+        when(studyClassService.findClassesForUser(teacher)).thenReturn(List.of(sc));
+        when(studyClassService.resolveAllowedClasses(student, null)).thenReturn(List.of(sc));
+        when(studyClassService.resolveAllowedClasses(teacher, null)).thenReturn(List.of(sc));
+        when(studyClassService.findByIdForUser(100L, teacher)).thenReturn(sc);
+        when(studyClassService.findByIdForUser(100L, student)).thenReturn(sc);
+        when(studyClassService.getEnrolledStudents(sc)).thenReturn(List.of(student));
+        when(studyClassService.countStudentsByClasses(List.of(sc))).thenReturn(Map.of(100L, 1L));
+        when(studyClassService.countUniqueStudents(List.of(sc))).thenReturn(1L);
+
+        when(announcementService.findLatestForClasses(List.of(sc), 3)).thenReturn(List.of(ann));
+        when(announcementService.findByClasses(List.of(sc))).thenReturn(List.of(ann));
+        when(announcementService.searchForClasses(List.of(sc), null)).thenReturn(List.of(ann));
+        when(commentService.findGroupedByAnnouncements(List.of(ann))).thenReturn(Map.of(10L, List.of(c)));
+
+        when(materialService.findLatestForClasses(List.of(sc), 3)).thenReturn(List.of(mat));
+        when(materialService.findByClasses(List.of(sc))).thenReturn(List.of(mat));
+        when(materialService.searchForClasses(List.of(sc), null)).thenReturn(List.of(mat));
+
+        AssignmentService.AssignmentView view = new AssignmentService.AssignmentView(asgn, false, 8);
+        when(assignmentService.findByClasses(List.of(sc))).thenReturn(List.of(asgn));
+        when(assignmentService.findFilteredForClasses(student, List.of(sc), "all", null)).thenReturn(List.of(view));
+        when(assignmentService.findFilteredForClasses(teacher, List.of(sc), "all", null)).thenReturn(List.of(view));
+        when(assignmentService.findById(20L)).thenReturn(asgn);
+        when(assignmentService.findById(50L)).thenReturn(quiz);
+        when(assignmentService.getStudentProgress(asgn, List.of(student)))
+                .thenReturn(List.of(new AssignmentService.StudentProgressRow(student, false, new TaskStatus(student, asgn, false))));
+        when(taskStatusService.countDoneByAssignments(List.of(asgn))).thenReturn(Map.of(20L, 0L));
+        when(taskStatusService.findByStudentAndAssignment(student, asgn)).thenReturn(Optional.empty());
+        when(quizService.getQuestions(quiz)).thenReturn(List.of());
+        when(quizService.getTeacherReport(quiz, List.of(student)))
+                .thenReturn(new QuizService.TeacherQuizReport(1, 5, 0, 1, 0.0, 0, List.of()));
+
+        mockMvc.perform(get("/dashboard").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(view().name("dashboard"))
+                .andExpect(content().string(containsString("December 11, 2026")));
+        mockMvc.perform(get("/assignments").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(view().name("assignments-list"))
+                .andExpect(content().string(containsString("Past Due")))
+                .andExpect(content().string(containsString("December 11, 2026")));
+        mockMvc.perform(get("/assignments/20").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(view().name("assignments-detail"))
+                .andExpect(content().string(containsString("Submit Assignment")));
+        mockMvc.perform(get("/assignments/50").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().isOk()).andExpect(view().name("assignments-detail"))
+                .andExpect(content().string(containsString("Student Scores &amp; Integrity Monitoring")));
+        mockMvc.perform(get("/classes/100").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().isOk()).andExpect(view().name("classes-detail"))
+                .andExpect(content().string(containsString("December 11, 2026")));
+    }
+
+    private User makeUser(Long id, String email, Role role) {
+        User u = new User();
+        u.setId(id);
+        u.setName("User " + id);
+        u.setEmail(email);
+        u.setRole(role);
+        return u;
+    }
+
+    private StudyClass makeClass(Long id, User teacher, String code) {
+        StudyClass sc = new StudyClass();
+        sc.setId(id);
+        sc.setName("Algorithms");
+        sc.setSection("CS 202");
+        sc.setTeacher(teacher);
+        sc.setJoinCode(code);
+        return sc;
+    }
+}

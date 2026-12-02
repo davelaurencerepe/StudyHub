@@ -1,54 +1,50 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <title>Register - StudyHub</title>
-    <link rel="stylesheet" th:href="@{/css/style.css}">
-    <script th:src="@{/js/theme.js}"></script>
-</head>
-<body style="display: flex; justify-content: center; align-items: center; min-height: 100vh;">
-    <div class="card" style="width: 100%; max-width: 440px; padding: 30px;">
-        <div style="text-align: center; margin-bottom: 24px;">
-            <h1 style="color: #1e40af; margin: 0; font-size: 1.8rem;">StudyHub</h1>
-            <p style="color: #64748b; margin: 6px 0 0 0; font-size: 0.9rem;">Create a new account</p>
+<head th:replace="~{fragments/layout :: head('Create Student Account')}"></head>
+<body class="auth-page">
+    <div class="card auth-card" style="max-width: 420px;">
+        <div class="auth-header">
+            <div class="auth-logo">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                </svg>
+            </div>
+            <h1>Create your account</h1>
+            <p>Student registration for StudyHub</p>
         </div>
 
         <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
 
         <form th:action="@{/register}" method="post">
             <div class="form-group">
-                <label for="role">Register as</label>
-                <select id="role" name="role" class="form-control">
-                    <option value="STUDENT" th:selected="${role == 'STUDENT' or role == null}">Student</option>
-                    <option value="TEACHER" th:selected="${role == 'TEACHER'}">Teacher</option>
-                </select>
+                <label for="name">Full name</label>
+                <input type="text" id="name" name="name" th:value="${name}" required maxlength="100" class="form-control" placeholder="Juan Dela Cruz">
             </div>
 
             <div class="form-group">
-                <label for="name">Full Name</label>
-                <input type="text" id="name" name="name" th:value="${name}" required class="form-control" placeholder="Juan Dela Cruz">
-            </div>
-
-            <div class="form-group">
-                <label for="email">Email Address</label>
+                <label for="email">Email address</label>
                 <input type="email" id="email" name="email" th:value="${email}" required class="form-control" placeholder="juan@studyhub.com">
             </div>
 
             <div class="form-group">
                 <label for="password">Password</label>
-                <input type="password" id="password" name="password" required class="form-control" placeholder="••••••••">
+                <input type="password" id="password" name="password" required minlength="6" class="form-control" placeholder="Minimum 6 characters">
             </div>
 
             <div class="form-group">
-                <label for="confirmPassword">Confirm Password</label>
-                <input type="password" id="confirmPassword" name="confirmPassword" required class="form-control" placeholder="••••••••">
+                <label for="confirmPassword">Confirm password</label>
+                <input type="password" id="confirmPassword" name="confirmPassword" required minlength="6" class="form-control" placeholder="Re-enter password">
             </div>
 
-            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px; padding: 10px;">Create Account</button>
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px;">Create Student Account</button>
         </form>
 
-        <p style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: #64748b;">
-            Already have an account? <a th:href="@{/login}" style="color: #2563eb; font-weight: 500;">Sign In</a>
+        <p class="muted-text" style="text-align: center; margin: 14px 0 0 0; font-size: 0.8rem;">
+            Teacher accounts are provisioned by an administrator.
+        </p>
+
+        <p class="muted-text" style="text-align: center; margin: 10px 0 0 0; font-size: 0.85rem;">
+            Already have an account? <a th:href="@{/login}" style="font-weight: 500; text-decoration: none;">Sign in</a>
         </p>
     </div>
 </body>

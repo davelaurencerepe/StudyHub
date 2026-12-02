@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title th:text="${assignment.title + ' - Quiz'}">Quiz - StudyHub</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+    <script th:src="@{/js/theme.js}"></script>
+</head>
+<body class="quiz-fullscreen-shell">
+    <header class="quiz-topbar">
+        <div>
+            <strong th:text="${assignment.title}" style="font-size: 1rem; color: var(--text-heading);">Quiz Title</strong>
+            <span th:if="${assignment.studyClass != null}" th:text="${assignment.studyClass.displayLabel}" class="badge badge-class" style="margin-left: 8px;">Class</span>
+            <span class="muted-text tabular" style="font-size: 0.8rem; margin-left: 8px;">
+                Due <span th:text="${#temporals.format(assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</span>
+            </span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <span id="proctor-badge" class="badge badge-done">Integrity Monitor Active</span>
+            <button type="button" id="enter-fs-btn" class="btn btn-secondary btn-sm" style="display: none;">Return to Fullscreen</button>
+            <a th:href="@{/assignments/{id}(id=${assignment.id})}" class="btn btn-secondary btn-sm" id="exit-quiz-link">Exit</a>
+        </div>
+    </header>
+
+    <main class="quiz-runner-container">
+        <!-- Pre-start Integrity & Fullscreen Gate -->
+        <div id="quiz-start-gate" class="card" style="padding: 28px;">
+            <h1 style="margin: 0 0 8px 0; font-size: 1.35rem;" th:text="${assignment.title}">Quiz Title</h1>
+            <p th:if="${assignment.description != null}" th:text="${assignment.description}" class="muted-text" style="white-space: pre-wrap; margin: 0 0 16px 0;"></p>
+
+            <div class="alert alert-warning" style="margin-bottom: 18px;">
+                <strong>Academic Integrity Notice:</strong> This quiz opens in fullscreen mode. Opening a new tab, switching windows or covering this form with other websites, exiting fullscreen, and trying to copy or paste text are automatically logged and visible to your teacher.
+            </div>
+
+            <div class="muted-text tabular" style="font-size: 0.86rem; margin-bottom: 20px;">
+                <strong th:text="${#lists.size(questions)}">0</strong> question(s) &middot;
+                Due <span th:text="${#temporals.format(assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</span>
+            </div>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" id="start-quiz-btn" class="btn btn-primary">Start Quiz in Fullscreen</button>
+                <a th:href="@{/assignments/{id}(id=${assignment.id})}" class="btn btn-secondary">Back to Assignment</a>
+            </div>
+        </div>
+
+        <!-- Live Integrity Warning Banner -->
+        <div id="integrity-warning" class="alert alert-error" style="display: none;"></div>
+
+        <!-- Active Quiz Form -->
+        <form id="quiz-take-form"
+              th:action="@{/assignments/{id}/quiz/submit(id=${assignment.id})}"
+              method="post"
+              style="display: none;">
+            <input type="hidden" name="startedAt" th:value="${startedAt}">
+
+            <div th:each="q, iter : ${questions}" class="quiz-question-card">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px;">
+                    <div style="font-weight: 600; font-size: 0.98rem; color: var(--text-heading);">
+                        <span th:text="${iter.count + '. '}">1. </span>
+                        <span th:text="${q.prompt}">Question prompt</span>
+                    </div>
+                    <span class="badge badge-class tabular" th:text="${q.points + (q.points == 1 ? ' pt' : ' pts')}">1 pt</span>
+                </div>
+
+                <!-- Multiple Choice -->
+                <div th:if="${q.questionType.name() == 'MULTIPLE_CHOICE'}">
+                    <label class="quiz-option-label" th:if="${q.optionA != null}">
+                        <input type="radio" th:name="${'answer_' + q.id}" value="A" required>
+                        <span><strong>A.</strong> <span th:text="${q.optionA}">Option A</span></span>
+                    </label>
+                    <label class="quiz-option-label" th:if="${q.optionB != null}">
+                        <input type="radio" th:name="${'answer_' + q.id}" value="B" required>
+                        <span><strong>B.</strong> <span th:text="${q.optionB}">Option B</span></span>
+                    </label>
+                    <label class="quiz-option-label" th:if="${q.optionC != null}">
+                        <input type="radio" th:name="${'answer_' + q.id}" value="C" required>
+                        <span><strong>C.</strong> <span th:text="${q.optionC}">Option C</span></span>
+                    </label>
+                    <label class="quiz-option-label" th:if="${q.optionD != null}">
+                        <input type="radio" th:name="${'answer_' + q.id}" value="D" required>
+                        <span><strong>D.</strong> <span th:text="${q.optionD}">Option D</span></span>
+                    </label>
+                </div>
+
+                <!-- Short Answer -->
+                <div th:if="${q.questionType.name() == 'SHORT_ANSWER'}">
+                    <input type="text" th:name="${'answer_' + q.id}" required maxlength="500"
+                           class="form-control" placeholder="Type your answer..." autocomplete="off">
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button type="submit" class="btn btn-primary">Submit Quiz</button>
+            </div>
+        </form>
+    </main>
+
+<script th:inline="javascript">
+(function () {
+    const proctorUrl = /*[[@{/assignments/{id}/quiz/proctor(id=${assignment.id})}]]*/ "";
+    const csrfToken = document.querySelector('meta[name="_csrf"]').getAttribute("content");
+    const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute("content");
+
+    const startGate = document.getElementById("quiz-start-gate");
+    const startBtn = document.getElementById("start-quiz-btn");
+    const quizForm = document.getElementById("quiz-take-form");
+    const warningEl = document.getElementById("integrity-warning");
+    const enterFsBtn = document.getElementById("enter-fs-btn");
+    const proctorBadge = document.getElementById("proctor-badge");
+    const exitLink = document.getElementById("exit-quiz-link");
+
+    let quizActive = false;
+    let isSubmitting = false;
+    let lastHideEventAt = 0;
+
+    function showWarning(msg) {
+        warningEl.textContent = msg;
+        warningEl.style.display = "block";
+        proctorBadge.className = "badge badge-overdue";
+        proctorBadge.textContent = "Activity Flagged";
+    }
+
+    function sendProctorEvent(eventType, detail) {
+        if (!quizActive || isSubmitting || !proctorUrl) return;
+        const headers = { "Content-Type": "application/json" };
+        headers[csrfHeader] = csrfToken;
+        fetch(proctorUrl, {
+            method: "POST",
+            headers: headers,
+            keepalive: true,
+            body: JSON.stringify({ eventType: eventType, detail: detail || "" })
+        }).catch(function () {});
+    }
+
+    function requestFullscreen() {
+        const el = document.documentElement;
+        if (el.requestFullscreen) {
+            return el.requestFullscreen().catch(function () {});
+        }
+        return Promise.resolve();
+    }
+
+    startBtn.addEventListener("click", function () {
+        requestFullscreen().finally(function () {
+            startGate.style.display = "none";
+            quizForm.style.display = "block";
+            exitLink.style.display = "none";
+            quizActive = true;
+        });
+    });
+
+    enterFsBtn.addEventListener("click", function () {
+        requestFullscreen();
+    });
+
+    document.addEventListener("fullscreenchange", function () {
+        if (!quizActive || isSubmitting) return;
+        const inFs = !!document.fullscreenElement;
+        enterFsBtn.style.display = inFs ? "none" : "inline-flex";
+        if (!inFs) {
+            sendProctorEvent("FULLSCREEN_EXIT", "Student exited fullscreen during quiz");
+            showWarning("Fullscreen exited. This action was logged for your teacher.");
+        }
+    });
+
+    document.addEventListener("visibilitychange", function () {
+        if (!quizActive || isSubmitting) return;
+        if (document.hidden) {
+            lastHideEventAt = Date.now();
+            sendProctorEvent("TAB_SWITCH", "Opened new tab or hid quiz window");
+            showWarning("Tab switch detected and logged for your teacher.");
+        }
+    });
+
+    window.addEventListener("blur", function () {
+        if (!quizActive || isSubmitting) return;
+        if (Date.now() - lastHideEventAt < 450) return;
+        lastHideEventAt = Date.now();
+        sendProctorEvent("WINDOW_COVERED", "Quiz window covered by another site or lost focus");
+        showWarning("Window focus loss / covered screen detected and logged for your teacher.");
+    });
+
+    quizForm.addEventListener("copy", function (e) {
+        if (!quizActive || isSubmitting) return;
+        e.preventDefault();
+        const selected = (window.getSelection ? window.getSelection().toString() : "").trim().slice(0, 140);
+        sendProctorEvent("COPY_ATTEMPT", selected || "(empty selection)");
+        showWarning("Copying quiz text is disabled and this attempt was logged.");
+    });
+
+    quizForm.addEventListener("cut", function (e) {
+        if (!quizActive || isSubmitting) return;
+        e.preventDefault();
+        const selected = (window.getSelection ? window.getSelection().toString() : "").trim().slice(0, 140);
+        sendProctorEvent("CUT_ATTEMPT", selected || "(empty selection)");
+        showWarning("Cutting quiz text is disabled and this attempt was logged.");
+    });
+
+    quizForm.addEventListener("paste", function (e) {
+        if (!quizActive || isSubmitting) return;
+        e.preventDefault();
+        const pasted = ((e.clipboardData || window.clipboardData)?.getData("text") || "").trim().slice(0, 140);
+        sendProctorEvent("PASTE_ATTEMPT", pasted || "(empty clipboard)");
+        showWarning("Pasting text is disabled and this attempt was logged.");
+    });
+
+    quizForm.addEventListener("contextmenu", function (e) {
+        if (quizActive && !isSubmitting) {
+            e.preventDefault();
+        }
+    });
+
+    quizForm.addEventListener("submit", function () {
+        isSubmitting = true;
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(function () {});
+        }
+    });
+})();
+</script>
+</body>
+</html>

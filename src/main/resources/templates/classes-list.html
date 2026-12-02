@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('Classes')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('classes')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
+
+        <main class="container">
+            <div class="header-row">
+                <div>
+                    <h1>Classes</h1>
+                    <p sec:authorize="hasRole('TEACHER')" class="muted-text" style="margin: 4px 0 0 0;">
+                        Create classes and share their join codes with students.
+                    </p>
+                    <p sec:authorize="hasRole('STUDENT')" class="muted-text" style="margin: 4px 0 0 0;">
+                        Join a class using the code provided by your teacher.
+                    </p>
+                </div>
+                <div sec:authorize="hasRole('TEACHER')">
+                    <a th:href="@{/classes/new}" class="btn btn-primary">New Class</a>
+                </div>
+            </div>
+
+            <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
+            <div th:if="${warning}" class="alert alert-warning" th:text="${warning}"></div>
+            <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+
+            <!-- Student Join Class Card -->
+            <div sec:authorize="hasRole('STUDENT')" class="card">
+                <div class="card-header" style="margin-bottom: 10px;">
+                    <h2>Join a Class</h2>
+                </div>
+                <form th:action="@{/classes/join}" method="post" class="filter-bar">
+                    <input type="text" name="code" required maxlength="12"
+                           placeholder="Enter class code (e.g. A7K9M2)"
+                           class="form-control" style="flex: 1; min-width: 220px; text-transform: uppercase;">
+                    <button type="submit" class="btn btn-primary">Join Class</button>
+                </form>
+            </div>
+
+            <!-- Empty State -->
+            <div th:if="${#lists.isEmpty(classes)}" class="card">
+                <p sec:authorize="hasRole('TEACHER')" class="muted-text" style="margin: 0;">
+                    You haven't created any classes yet. Select <strong>New Class</strong> to generate a join code.
+                </p>
+                <p sec:authorize="hasRole('STUDENT')" class="muted-text" style="margin: 0;">
+                    You haven't joined any classes yet. Ask your teacher for a class code and enter it above.
+                </p>
+            </div>
+
+            <!-- Classes Grid -->
+            <div th:unless="${#lists.isEmpty(classes)}" class="dashboard-grid">
+                <div th:each="c : ${classes}" class="card" style="margin-bottom: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
+                    <div>
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                            <div>
+                                <a th:href="@{/classes/{id}(id=${c.id})}" th:text="${c.name}" class="row-title" style="font-size: 1.05rem;">Class Name</a>
+                                <div th:if="${c.section != null}" class="muted-text" style="font-size: 0.82rem; margin-top: 2px;" th:text="${c.section}">Section</div>
+                            </div>
+                            <span sec:authorize="hasRole('TEACHER')" class="badge badge-class tabular">
+                                <span th:text="${studentCounts.get(c.id) ?: 0}">0</span> students
+                            </span>
+                        </div>
+
+                        <p th:if="${c.description != null}" th:text="${c.description}" class="muted-text" style="font-size: 0.86rem; margin: 10px 0 0 0;"></p>
+                        <p sec:authorize="hasRole('STUDENT')" class="muted-text" style="font-size: 0.82rem; margin: 10px 0 0 0;">
+                            Instructor: <strong th:text="${c.teacher.name}">Teacher</strong>
+                        </p>
+                    </div>
+
+                    <div>
+                        <div sec:authorize="hasRole('TEACHER')" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                            <span class="muted-text" style="font-size: 0.8rem;">Code:</span>
+                            <span class="class-code-pill" th:text="${c.joinCode}">ABC123</span>
+                            <button type="button" class="btn btn-secondary btn-sm" th:attr="data-copy-code=${c.joinCode}">Copy</button>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border-soft);">
+                            <a th:href="@{/classes/{id}(id=${c.id})}" class="btn btn-primary btn-sm">Open Class</a>
+                            <form sec:authorize="hasRole('TEACHER')" th:action="@{/classes/{id}/delete(id=${c.id})}" method="post"
+                                  onsubmit="return confirm('Delete this class and all its announcements, assignments, and materials?');" style="margin: 0;">
+                                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                            </form>
+                            <form sec:authorize="hasRole('STUDENT')" th:action="@{/classes/{id}/leave(id=${c.id})}" method="post"
+                                  onsubmit="return confirm('Leave this class?');" style="margin: 0;">
+                                <button type="submit" class="btn btn-secondary btn-sm">Leave</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

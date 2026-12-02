@@ -1,49 +1,54 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <title th:text="${formTitle + ' - StudyHub'}">Announcement Form - StudyHub</title>
-    <link rel="stylesheet" th:href="@{/css/style.css}">
-    <script th:src="@{/js/theme.js}"></script>
-</head>
+<head th:replace="~{fragments/layout :: head(${formTitle})}"></head>
 <body>
-    <nav class="navbar">
-        <a th:href="@{/dashboard}" class="brand">StudyHub</a>
-        <div class="nav-links">
-            <a th:href="@{/dashboard}">Dashboard</a>
-            <a th:href="@{/announcements}" class="active">Announcements</a>
-            <a th:href="@{/assignments}">Assignments</a>
-            <a th:href="@{/materials}">Materials</a>
-            <button type="button" id="theme-toggle-btn" class="theme-toggle">🌙 Dark</button>
-            <form th:action="@{/logout}" method="post" style="display:inline; margin:0;">
-                <button type="submit" class="btn btn-secondary btn-sm">Log out</button>
-            </form>
-        </div>
-    </nav>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('announcements')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
 
-    <div class="container" style="max-width: 650px;">
-        <div class="card">
-            <h1 th:text="${formTitle}" style="margin-top: 0; font-size: 1.5rem;">New Announcement</h1>
+        <main class="container" style="max-width: 640px;">
+            <div class="card">
+                <h1 th:text="${formTitle}" style="margin: 0 0 18px 0; font-size: 1.35rem;">New Announcement</h1>
 
-            <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+                <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
 
-            <form th:action="${formAction}" method="post">
-                <div class="form-group">
-                    <label for="title">Title *</label>
-                    <input type="text" id="title" name="title" th:value="${announcement != null ? announcement.title : ''}" required maxlength="255" class="form-control" placeholder="Announcement title">
-                </div>
+                <form th:action="${formAction}" method="post">
+                    <div class="form-group">
+                        <label for="classId">Class *</label>
+                        <select id="classId" name="classId" required class="form-control">
+                            <option value="" disabled th:selected="${announcement == null or announcement.studyClass == null}">Select a class...</option>
+                            <option th:each="c : ${classes}" th:value="${c.id}" th:text="${c.displayLabel}"
+                                    th:selected="${announcement != null and announcement.studyClass != null and announcement.studyClass.id == c.id}">Class</option>
+                        </select>
+                    </div>
 
-                <div class="form-group">
-                    <label for="content">Content *</label>
-                    <textarea id="content" name="content" rows="6" required maxlength="2000" class="form-control" placeholder="Write announcement details..." th:text="${announcement != null ? announcement.content : ''}"></textarea>
-                </div>
+                    <div class="form-group">
+                        <label for="title">Title *</label>
+                        <input type="text" id="title" name="title" th:value="${announcement != null ? announcement.title : ''}" required maxlength="255" class="form-control" placeholder="Announcement title">
+                    </div>
 
-                <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
-                    <a th:href="@{/announcements}" class="btn btn-secondary">Cancel</a>
-                    <button type="submit" class="btn btn-primary">Save Announcement</button>
-                </div>
-            </form>
-        </div>
+                    <div class="form-group">
+                        <label for="content">Content *</label>
+                        <textarea id="content" name="content" rows="6" required maxlength="2000" class="form-control" placeholder="Write announcement details..." th:text="${announcement != null ? announcement.content : ''}"></textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-row">
+                            <input type="checkbox" name="pinned" value="true" th:checked="${announcement != null and announcement.pinned}">
+                            <span>Pin this announcement to the top of the feed</span>
+                        </label>
+                    </div>
+
+                    <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px;">
+                        <a th:href="@{/announcements}" class="btn btn-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-primary">Save Announcement</button>
+                    </div>
+                </form>
+            </div>
+        </main>
     </div>
+</div>
 </body>
 </html>

@@ -1,38 +1,38 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="UTF-8">
-    <title>Login - StudyHub</title>
-    <link rel="stylesheet" th:href="@{/css/style.css}">
-    <script th:src="@{/js/theme.js}"></script>
-</head>
-<body style="display: flex; justify-content: center; align-items: center; min-height: 100vh;">
-    <div class="card" style="width: 100%; max-width: 400px; padding: 30px;">
-        <div style="text-align: center; margin-bottom: 24px;">
-            <h1 style="color: #1e40af; margin: 0; font-size: 1.8rem;">StudyHub</h1>
-            <p style="color: #64748b; margin: 6px 0 0 0; font-size: 0.9rem;">Sign in to your account</p>
+<head th:replace="~{fragments/layout :: head('Sign In')}"></head>
+<body class="auth-page">
+    <div class="card auth-card">
+        <div class="auth-header">
+            <div class="auth-logo">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+                </svg>
+            </div>
+            <h1>StudyHub</h1>
+            <p>Sign in to your account</p>
         </div>
 
         <div th:if="${param.error}" class="alert alert-error">Invalid email or password.</div>
         <div th:if="${param.logout}" class="alert alert-success">You have been logged out.</div>
-        <div th:if="${param.registered}" class="alert alert-success">Registration successful. Please log in.</div>
+        <div th:if="${param.registered}" class="alert alert-success">Registration successful. Please sign in.</div>
 
         <form th:action="@{/login}" method="post">
             <div class="form-group">
-                <label for="email">Email Address</label>
+                <label for="email">Email address</label>
                 <input type="email" id="email" name="email" required autofocus class="form-control" placeholder="you@studyhub.com">
             </div>
 
             <div class="form-group">
                 <label for="password">Password</label>
-                <input type="password" id="password" name="password" required class="form-control" placeholder="••••••••">
+                <input type="password" id="password" name="password" required class="form-control" placeholder="Enter your password">
             </div>
 
-            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px; padding: 10px;">Sign In</button>
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px;">Sign In</button>
         </form>
 
-        <p style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: #64748b;">
-            Don't have an account? <a th:href="@{/register}" style="color: #2563eb; font-weight: 500;">Register</a>
+        <p class="muted-text" style="text-align: center; margin: 18px 0 0 0; font-size: 0.85rem;">
+            Don't have an account? <a th:href="@{/register}" style="font-weight: 500; text-decoration: none;">Create one</a>
         </p>
     </div>
 </body>

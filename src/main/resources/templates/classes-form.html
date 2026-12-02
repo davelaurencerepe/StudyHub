@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('New Class')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('classes')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
+
+        <main class="container" style="max-width: 600px;">
+            <div class="card">
+                <h1 style="margin: 0 0 6px 0; font-size: 1.35rem;">Create Class</h1>
+                <p class="muted-text" style="font-size: 0.875rem; margin: 0 0 20px 0;">
+                    A unique class code is generated automatically for student enrollment.
+                </p>
+
+                <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+
+                <form th:action="@{/classes/new}" method="post">
+                    <div class="form-group">
+                        <label for="name">Class Name *</label>
+                        <input type="text" id="name" name="name" th:value="${name}" required maxlength="120" class="form-control" placeholder="e.g. Web Development">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="section">Subject Code / Section</label>
+                        <input type="text" id="section" name="section" th:value="${section}" maxlength="60" class="form-control" placeholder="e.g. BSIT 2A">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="description">Description</label>
+                        <textarea id="description" name="description" rows="3" maxlength="500" class="form-control" placeholder="Optional class schedule or overview..." th:text="${description}"></textarea>
+                    </div>
+
+                    <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px;">
+                        <a th:href="@{/classes}" class="btn btn-secondary">Cancel</a>
+                        <button type="submit" class="btn btn-primary">Create Class</button>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

@@ -1,106 +1,145 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
-<head>
-    <meta charset="UTF-8">
-    <title>Assignments - StudyHub</title>
-    <link rel="stylesheet" th:href="@{/css/style.css}">
-    <script th:src="@{/js/theme.js}"></script>
-</head>
+<head th:replace="~{fragments/layout :: head('Assignments')}"></head>
 <body>
-    <nav class="navbar">
-        <a th:href="@{/dashboard}" class="brand">StudyHub</a>
-        <div class="nav-links">
-            <a th:href="@{/dashboard}">Dashboard</a>
-            <a th:href="@{/announcements}">Announcements</a>
-            <a th:href="@{/assignments}" class="active">Assignments</a>
-            <a th:href="@{/materials}">Materials</a>
-            <button type="button" id="theme-toggle-btn" class="theme-toggle">🌙 Dark</button>
-            <form th:action="@{/logout}" method="post" style="display:inline; margin:0;">
-                <button type="submit" class="btn btn-secondary btn-sm">Log out</button>
-            </form>
-        </div>
-    </nav>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('assignments')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
 
-    <div class="container">
-        <div class="header-row">
-            <h1>Assignments &amp; Tasks</h1>
-            <div sec:authorize="hasRole('TEACHER')">
-                <a th:href="@{/assignments/new}" class="btn btn-primary">+ New Assignment</a>
+        <main class="container">
+            <div class="header-row">
+                <h1>Assignments &amp; Quizzes</h1>
+                <div sec:authorize="hasRole('TEACHER')" class="quick-actions">
+                    <a th:href="@{/assignments/new(classId=${selectedClassId})}" class="btn btn-primary">New Assignment</a>
+                    <a th:href="@{/assignments/quiz/new(classId=${selectedClassId})}" class="btn btn-secondary">New Quiz Form</a>
+                </div>
             </div>
-        </div>
 
-        <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
-        <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
+            <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
+            <div th:if="${error}" class="alert alert-error" th:text="${error}"></div>
 
-        <!-- Filter Tabs -->
-        <div class="tabs">
-            <a th:href="@{/assignments(status='all')}" th:classappend="${status == 'all' or status == null} ? 'active' : ''">All</a>
-            <a th:href="@{/assignments(status='pending')}" th:classappend="${status == 'pending'} ? 'active' : ''">Pending</a>
-            <a th:href="@{/assignments(status='done')}" th:classappend="${status == 'done'} ? 'active' : ''">Completed</a>
-        </div>
+            <!-- Search & Class Filter Bar -->
+            <div class="card" style="padding: 12px 14px;">
+                <form th:action="@{/assignments}" method="get" class="filter-bar">
+                    <input type="hidden" name="status" th:value="${status != null ? status : 'all'}">
+                    <select name="classId" class="form-control" style="max-width: 220px;">
+                        <option value="">All Classes</option>
+                        <option th:each="c : ${classes}" th:value="${c.id}" th:text="${c.displayLabel}"
+                                th:selected="${selectedClassId != null and selectedClassId == c.id}">Class</option>
+                    </select>
+                    <input type="text" name="keyword" th:value="${keyword}" placeholder="Search assignments or quizzes..." class="form-control" style="flex: 1; min-width: 180px;">
+                    <button type="submit" class="btn btn-primary">Filter</button>
+                    <a th:if="${(keyword != null and !keyword.isEmpty()) or selectedClassId != null}" th:href="@{/assignments(status=${status})}" class="btn btn-secondary">Clear</a>
+                </form>
+            </div>
 
-        <!-- Assignments Table / List -->
-        <div th:if="${#lists.isEmpty(items)}" class="card">
-            <p>No assignments found for this filter.</p>
-        </div>
+            <!-- Student Filter Tabs (including Past Due button) -->
+            <div sec:authorize="hasRole('STUDENT')" class="tabs">
+                <a th:href="@{/assignments(status='all', keyword=${keyword}, classId=${selectedClassId})}" th:classappend="${status == 'all' or status == null} ? 'active' : ''">All</a>
+                <a th:href="@{/assignments(status='pending', keyword=${keyword}, classId=${selectedClassId})}" th:classappend="${status == 'pending'} ? 'active' : ''">Pending</a>
+                <a th:href="@{/assignments(status='overdue', keyword=${keyword}, classId=${selectedClassId})}" th:classappend="${status == 'overdue'} ? 'active' : ''">Past Due</a>
+                <a th:href="@{/assignments(status='done', keyword=${keyword}, classId=${selectedClassId})}" th:classappend="${status == 'done'} ? 'active' : ''">Submitted</a>
+            </div>
 
-        <div th:unless="${#lists.isEmpty(items)}" class="card" style="padding: 0; overflow: hidden;">
-            <table class="table">
-                <thead>
-                    <tr>
-                        <th sec:authorize="hasRole('STUDENT')" style="width: 110px;">Status</th>
-                        <th>Title &amp; Description</th>
-                        <th style="width: 140px;">Due Date</th>
-                        <th style="width: 130px;">Time Left</th>
-                        <th sec:authorize="hasRole('TEACHER')" style="width: 140px;">Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr th:each="v : ${items}">
-                        <!-- Student checkbox / toggle -->
-                        <td sec:authorize="hasRole('STUDENT')">
-                            <form th:action="@{/tasks/{id}/toggle(id=${v.assignment.id}, status=${status})}" method="post" style="margin: 0;">
-                                <button type="submit" class="btn btn-sm" th:classappend="${v.done} ? 'btn-primary' : 'btn-secondary'">
-                                    <span th:if="${v.done}">✓ Done</span>
-                                    <span th:unless="${v.done}">○ Pending</span>
-                                </button>
-                            </form>
-                        </td>
+            <!-- Teacher Filter Tabs -->
+            <div sec:authorize="hasRole('TEACHER')" class="tabs">
+                <a th:href="@{/assignments(status='all', keyword=${keyword}, classId=${selectedClassId})}" th:classappend="${status == 'all' or status == null} ? 'active' : ''">All</a>
+                <a th:href="@{/assignments(status='upcoming', keyword=${keyword}, classId=${selectedClassId})}" th:classappend="${status == 'upcoming'} ? 'active' : ''">Upcoming</a>
+                <a th:href="@{/assignments(status='overdue', keyword=${keyword}, classId=${selectedClassId})}" th:classappend="${status == 'overdue'} ? 'active' : ''">Past Due</a>
+            </div>
 
-                        <!-- Title and details -->
-                        <td>
-                            <strong th:text="${v.assignment.title}" th:style="${v.done} ? 'text-decoration: line-through; color: #94a3b8;' : ''">Assignment Title</strong>
-                            <div th:if="${v.assignment.description}" th:text="${v.assignment.description}" style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">Description</div>
-                        </td>
+            <!-- Assignments Table -->
+            <div th:if="${#lists.isEmpty(items)}" class="card">
+                <p th:if="${#lists.isEmpty(classes)}" class="muted-text" style="margin: 0;">
+                    <span sec:authorize="hasRole('TEACHER')">Create a class first on the <a th:href="@{/classes}">Classes</a> page before adding assignments or quizzes.</span>
+                    <span sec:authorize="hasRole('STUDENT')">Join a class with a class code on the <a th:href="@{/classes}">Classes</a> page to view assignments.</span>
+                </p>
+                <p th:unless="${#lists.isEmpty(classes)}" class="muted-text" style="margin: 0;">No assignments found for this filter.</p>
+            </div>
 
-                        <!-- Due date -->
-                        <td th:text="${v.assignment.dueDate}">2026-11-25</td>
+            <div th:unless="${#lists.isEmpty(items)}" class="card" style="padding: 0; overflow: hidden;">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Title &amp; Class</th>
+                                <th style="width: 165px;">Due Date</th>
+                                <th style="width: 130px;">Status</th>
+                                <th sec:authorize="hasRole('STUDENT')" style="width: 130px;">Action</th>
+                                <th sec:authorize="hasRole('TEACHER')" style="width: 115px;">Submitted</th>
+                                <th sec:authorize="hasRole('TEACHER')" style="width: 140px;">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="v : ${items}">
+                                <!-- Title, type badge, class badge and description -->
+                                <td>
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <a th:href="@{/assignments/{id}(id=${v.assignment.id})}"
+                                           th:text="${v.assignment.title}"
+                                           class="row-title">Assignment Title</a>
+                                        <span th:if="${v.assignment.quiz}" class="badge badge-pinned">Quiz Form</span>
+                                        <span th:if="${v.assignment.studyClass != null}"
+                                              th:text="${v.assignment.studyClass.name}"
+                                              class="badge badge-class">Class</span>
+                                    </div>
+                                    <div th:if="${v.assignment.description}" th:text="${v.assignment.description}" class="muted-text" style="font-size: 0.82rem; margin-top: 3px;">Description</div>
+                                </td>
 
-                        <!-- Days left / Overdue badge -->
-                        <td>
-                            <span th:if="${v.done}" class="badge badge-done">Completed</span>
-                            <span th:if="${!v.done and v.overdue}" class="badge badge-overdue">
-                                Overdue (<span th:text="${-v.daysLeft}">1</span>d)
-                            </span>
-                            <span th:if="${!v.done and !v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
-                            <span th:if="${!v.done and !v.overdue and v.daysLeft > 0}" class="badge badge-pending">
-                                <span th:text="${v.daysLeft}">3</span> days left
-                            </span>
-                        </td>
+                                <!-- Due date in words -->
+                                <td class="tabular" th:text="${#temporals.format(v.assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</td>
 
-                        <!-- Teacher controls -->
-                        <td sec:authorize="hasRole('TEACHER')">
-                            <div style="display: flex; gap: 6px;">
-                                <a th:href="@{/assignments/{id}/edit(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Edit</a>
-                                <form th:action="@{/assignments/{id}/delete(id=${v.assignment.id})}" method="post" onsubmit="return confirm('Delete this assignment?');" style="display: inline; margin: 0;">
-                                    <button type="submit" class="btn btn-danger btn-sm">Delete</button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+                                <!-- Status / Countdown badge -->
+                                <td>
+                                    <span th:if="${v.done}" class="badge badge-done">Submitted</span>
+                                    <span th:if="${!v.done and v.overdue}" class="badge badge-overdue tabular">
+                                        Past Due (<span th:text="${-v.daysLeft}">1</span>d)
+                                    </span>
+                                    <span th:if="${!v.done and !v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                                    <span th:if="${!v.done and !v.overdue and v.daysLeft > 0}" class="badge badge-pending tabular">
+                                        <span th:text="${v.daysLeft}">3</span> days left
+                                    </span>
+                                </td>
+
+                                <!-- Student action: open submission or take quiz -->
+                                <td sec:authorize="hasRole('STUDENT')">
+                                    <a th:if="${v.assignment.quiz and !v.done}"
+                                       th:href="@{/assignments/{id}/quiz(id=${v.assignment.id})}"
+                                       class="btn btn-primary btn-sm">Take Quiz</a>
+                                    <a th:if="${v.assignment.quiz and v.done}"
+                                       th:href="@{/assignments/{id}(id=${v.assignment.id})}"
+                                       class="btn btn-secondary btn-sm">View Score</a>
+                                    <a th:if="${!v.assignment.quiz and !v.done}"
+                                       th:href="@{/assignments/{id}(id=${v.assignment.id})}"
+                                       class="btn btn-primary btn-sm">Submit File</a>
+                                    <a th:if="${!v.assignment.quiz and v.done}"
+                                       th:href="@{/assignments/{id}(id=${v.assignment.id})}"
+                                       class="btn btn-secondary btn-sm">Submission</a>
+                                </td>
+
+                                <!-- Teacher student completion summary -->
+                                <td sec:authorize="hasRole('TEACHER')" class="muted-text tabular" style="font-size: 0.85rem;">
+                                    <span th:text="${doneCounts.get(v.assignment.id) ?: 0}">0</span>/<span th:text="${v.assignment.studyClass != null ? (classStudentCounts.get(v.assignment.studyClass.id) ?: 0) : 0}">0</span> done
+                                </td>
+
+                                <!-- Teacher controls -->
+                                <td sec:authorize="hasRole('TEACHER')">
+                                    <div style="display: flex; gap: 6px;">
+                                        <a th:href="@{/assignments/{id}/edit(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Edit</a>
+                                        <form th:action="@{/assignments/{id}/delete(id=${v.assignment.id})}" method="post" onsubmit="return confirm('Delete this item?');" style="display: inline; margin: 0;">
+                                            <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
     </div>
+</div>
 </body>
 </html>

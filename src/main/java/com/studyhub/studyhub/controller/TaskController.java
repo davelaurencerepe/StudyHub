@@ -7,8 +7,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import com.studyhub.studyhub.model.Assignment;
 import com.studyhub.studyhub.model.Role;
 import com.studyhub.studyhub.model.User;
+import com.studyhub.studyhub.service.AssignmentService;
+import com.studyhub.studyhub.service.StudyClassService;
 import com.studyhub.studyhub.service.TaskStatusService;
 import com.studyhub.studyhub.service.UserService;
 
@@ -17,26 +20,27 @@ public class TaskController {
 
     private final TaskStatusService taskStatusService;
     private final UserService userService;
+    private final AssignmentService assignmentService;
+    private final StudyClassService studyClassService;
 
-    public TaskController(TaskStatusService taskStatusService, UserService userService) {
+    public TaskController(TaskStatusService taskStatusService,
+                          UserService userService,
+                          AssignmentService assignmentService,
+                          StudyClassService studyClassService) {
         this.taskStatusService = taskStatusService;
         this.userService = userService;
+        this.assignmentService = assignmentService;
+        this.studyClassService = studyClassService;
     }
 
-    /** Student ticks or unticks a task, then returns to the originating view. */
+    /**
+     * Assignments require a file upload (or quiz submission); direct blind toggling is disabled.
+     */
     @PostMapping("/tasks/{assignmentId}/toggle")
     public String toggle(@PathVariable Long assignmentId,
-                         @RequestParam(defaultValue = "all") String status,
-                         @RequestParam(defaultValue = "assignments") String returnTo,
-                         Principal principal) {
-
-        User user = userService.getByEmail(principal.getName());
-        if (user.getRole() == Role.STUDENT) {   // teachers don't have a checklist
-            taskStatusService.toggle(user, assignmentId);
-        }
-        if ("dashboard".equals(returnTo)) {
-            return "redirect:/dashboard";
-        }
-        return "redirect:/assignments?status=" + status;
+                         org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
+        redirect.addFlashAttribute("error",
+                "Please submit your assignment file (or complete the quiz) to mark it completed.");
+        return "redirect:/assignments/" + assignmentId;
     }
 }

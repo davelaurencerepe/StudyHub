@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head(${studyClass.displayLabel})}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('classes')}"></aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+    <div class="app-main">
+        <header th:replace="~{fragments/layout :: mobileHeader}"></header>
+
+        <main class="container">
+            <div class="header-row">
+                <div>
+                    <a th:href="@{/classes}" class="back-link">
+                        <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m15 18-6-6 6-6"/>
+                        </svg>
+                        <span>Back to Classes</span>
+                    </a>
+                    <h1 th:text="${studyClass.displayLabel}">Class Name</h1>
+                    <p th:if="${studyClass.description != null}" th:text="${studyClass.description}" class="muted-text" style="margin: 4px 0 0 0;"></p>
+                </div>
+                <div sec:authorize="hasRole('TEACHER')" class="quick-actions">
+                    <a th:href="@{/announcements/new(classId=${studyClass.id})}" class="btn btn-primary btn-sm">New Announcement</a>
+                    <a th:href="@{/assignments/new(classId=${studyClass.id})}" class="btn btn-primary btn-sm">New Assignment</a>
+                    <a th:href="@{/assignments/quiz/new(classId=${studyClass.id})}" class="btn btn-secondary btn-sm">New Quiz Form</a>
+                    <a th:href="@{/materials/upload(classId=${studyClass.id})}" class="btn btn-secondary btn-sm">Upload Material</a>
+                </div>
+            </div>
+
+            <div th:if="${message}" class="alert alert-success" th:text="${message}"></div>
+
+            <!-- Teacher Class Code Box -->
+            <div sec:authorize="hasRole('TEACHER')" class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                <div>
+                    <div class="stat-label" style="margin-bottom: 4px;">Class Join Code</div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <span class="class-code-pill" th:text="${studyClass.joinCode}">A7K9M2</span>
+                        <button type="button" class="btn btn-secondary btn-sm" th:attr="data-copy-code=${studyClass.joinCode}">Copy Code</button>
+                    </div>
+                </div>
+                <form th:action="@{/classes/{id}/regenerate-code(id=${studyClass.id})}" method="post"
+                      onsubmit="return confirm('Generate a new class code? The old code will stop working.');" style="margin: 0;">
+                    <button type="submit" class="btn btn-secondary btn-sm">Regenerate Code</button>
+                </form>
+            </div>
+
+            <div class="dashboard-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Assignments</h2>
+                        <a th:href="@{/assignments(classId=${studyClass.id})}" class="card-link">Open list</a>
+                    </div>
+                    <p th:if="${#lists.isEmpty(assignments)}" class="muted-text" style="margin: 0;">No assignments in this class yet.</p>
+                    <div th:unless="${#lists.isEmpty(assignments)}">
+                        <div th:each="v : ${assignments}" class="list-row">
+                            <a th:href="@{/assignments/{id}(id=${v.assignment.id})}"
+                               th:text="${v.assignment.title}" class="row-title">Assignment</a>
+                            <small class="muted-text tabular" th:text="${#temporals.format(v.assignment.dueDate, 'MMMM d, yyyy')}">December 10, 2026</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Announcements</h2>
+                        <a th:href="@{/announcements(classId=${studyClass.id})}" class="card-link">View all</a>
+                    </div>
+                    <p th:if="${#lists.isEmpty(announcements)}" class="muted-text" style="margin: 0;">No announcements in this class yet.</p>
+                    <div th:unless="${#lists.isEmpty(announcements)}">
+                        <div th:each="a : ${announcements}" class="list-row">
+                            <a th:href="@{/announcements(classId=${studyClass.id})}"
+                               th:text="${a.title}" class="row-title">Announcement</a>
+                            <small class="muted-text tabular" th:text="${#temporals.format(a.postedAt, 'yyyy-MM-dd')}">Date</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Materials -->
+            <div class="card">
+                <div class="card-header">
+                    <h2>Study Materials</h2>
+                    <a th:href="@{/materials(classId=${studyClass.id})}" class="card-link">View vault</a>
+                </div>
+                <p th:if="${#lists.isEmpty(materials)}" class="muted-text" style="margin: 0;">No materials uploaded for this class yet.</p>
+                <div th:unless="${#lists.isEmpty(materials)}">
+                    <div th:each="m : ${materials}" class="list-row">
+                        <div>
+                            <strong th:text="${m.title}" style="display: block; font-size: 0.9rem; color: var(--text-heading);">Material</strong>
+                            <small class="muted-text" th:text="${m.originalFileName}">file.pdf</small>
+                        </div>
+                        <div style="display: flex; gap: 6px;">
+                            <a th:if="${m.pdf}" th:href="@{/materials/{id}/view(id=${m.id})}" target="_blank" class="btn btn-secondary btn-sm">Preview</a>
+                            <a th:href="@{/materials/{id}/download(id=${m.id})}" class="btn btn-primary btn-sm">Download</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Teacher: Enrolled Students Roster -->
+            <div sec:authorize="hasRole('TEACHER')" class="card" style="padding: 0; overflow: hidden;">
+                <div class="card-header" style="padding: 16px 20px 12px 20px; margin-bottom: 0;">
+                    <h2>Enrolled Students (<span th:text="${#lists.size(enrolledStudents)}">0</span>)</h2>
+                </div>
+                <p th:if="${#lists.isEmpty(enrolledStudents)}" class="muted-text" style="margin: 0; padding: 0 20px 18px 20px;">
+                    No students have joined yet. Share code <strong th:text="${studyClass.joinCode}">CODE</strong> with your class.
+                </p>
+                <div th:unless="${#lists.isEmpty(enrolledStudents)}" class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="s : ${enrolledStudents}">
+                                <td th:text="${s.name}">Student</td>
+                                <td class="muted-text" th:text="${s.email}">student@studyhub.com</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

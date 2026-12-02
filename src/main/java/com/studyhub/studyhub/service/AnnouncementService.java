@@ -1,6 +1,7 @@
 package com.studyhub.studyhub.service;
 
 import com.studyhub.studyhub.model.Announcement;
+import com.studyhub.studyhub.model.StudyClass;
 import com.studyhub.studyhub.model.User;
 import com.studyhub.studyhub.repository.AnnouncementRepository;
 import com.studyhub.studyhub.repository.CommentRepository;
@@ -22,7 +23,19 @@ public class AnnouncementService {
     }
 
     public List<Announcement> findAll() {
-        return announcementRepository.findAllByOrderByPostedAtDesc();
+        return announcementRepository.findAllByOrderByPinnedDescPostedAtDesc();
+    }
+
+    public List<Announcement> findByClasses(List<StudyClass> classes) {
+        if (classes == null || classes.isEmpty()) {
+            return List.of();
+        }
+        return announcementRepository.findByStudyClassInOrderByPinnedDescPostedAtDesc(classes);
+    }
+
+    public List<Announcement> findLatestForClasses(List<StudyClass> classes, int count) {
+        List<Announcement> all = findByClasses(classes);
+        return all.size() <= count ? all : all.subList(0, count);
     }
 
     public List<Announcement> findLatest(int count) {
@@ -34,13 +47,30 @@ public class AnnouncementService {
         return announcementRepository.count();
     }
 
+    public long countByClasses(List<StudyClass> classes) {
+        if (classes == null || classes.isEmpty()) {
+            return 0;
+        }
+        return announcementRepository.countByStudyClassIn(classes);
+    }
+
     public List<Announcement> search(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return findAll();
         }
         String k = keyword.trim();
         return announcementRepository
-                .findByTitleContainingIgnoreCaseOrContentContainingIgnoreCaseOrderByPostedAtDesc(k, k);
+                .findByTitleContainingIgnoreCaseOrContentContainingIgnoreCaseOrderByPinnedDescPostedAtDesc(k, k);
+    }
+
+    public List<Announcement> searchForClasses(List<StudyClass> classes, String keyword) {
+        if (classes == null || classes.isEmpty()) {
+            return List.of();
+        }
+        if (keyword == null || keyword.isBlank()) {
+            return announcementRepository.findByStudyClassInOrderByPinnedDescPostedAtDesc(classes);
+        }
+        return announcementRepository.searchByClasses(classes, keyword.trim());
     }
 
     public Announcement findById(Long id) {
