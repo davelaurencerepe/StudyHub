@@ -71,7 +71,7 @@
                     <div style="display: flex; gap: 6px; align-items: center;">
                         <span th:if="${done}" class="badge badge-done">Submitted</span>
                         <span th:if="${!done and assignment.closed}" class="badge badge-overdue">Closed</span>
-                        <span th:if="${!done and !assignment.closed}" class="badge badge-pending">File Required</span>
+                        <span th:if="${!done and !assignment.closed}" class="badge badge-pending">File or Link</span>
                     </div>
                 </div>
 
@@ -79,25 +79,39 @@
                 <div th:if="${done and taskStatus != null}">
                     <div class="submission-box">
                         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                            <div>
-                                <strong th:text="${taskStatus.originalFileName}" style="color: var(--text-heading);">work.pdf</strong>
-                                <div class="muted-text tabular" style="font-size: 0.8rem; margin-top: 2px;">
-                                    <span th:text="${taskStatus.formattedSize}">240 KB</span>
-                                    <span th:if="${taskStatus.submittedAt != null}">
-                                        &middot; Submitted <span th:text="${#temporals.format(taskStatus.submittedAt, 'MMMM d, yyyy HH:mm')}">Date</span>
-                                    </span>
+                            <div style="min-width: 0; flex: 1;">
+                                <div th:if="${taskStatus.hasFile()}">
+                                    <strong th:text="${taskStatus.originalFileName}" style="color: var(--text-heading);">work.pdf</strong>
+                                    <span class="muted-text tabular" style="font-size: 0.8rem;" th:text="${' (' + taskStatus.formattedSize + ')'}"> (240 KB)</span>
+                                </div>
+                                <div th:if="${taskStatus.hasLink()}" style="margin-top: 4px; word-break: break-all;">
+                                    <span class="muted-text" style="font-size: 0.82rem;">Link: </span>
+                                    <a th:href="${taskStatus.submissionLink}"
+                                       th:text="${taskStatus.displayLinkText}"
+                                       target="_blank" rel="noopener noreferrer"
+                                       style="font-weight: 500; font-size: 0.86rem;">Project Link</a>
+                                    <div th:if="${taskStatus.hasCustomLinkText()}"
+                                         th:text="${taskStatus.submissionLink}"
+                                         class="muted-text" style="font-size: 0.78rem; margin-top: 1px;">https://example.com</div>
+                                </div>
+                                <div th:if="${taskStatus.submittedAt != null}" class="muted-text tabular" style="font-size: 0.8rem; margin-top: 4px;">
+                                    Submitted <span th:text="${#temporals.format(taskStatus.submittedAt, 'MMMM d, yyyy HH:mm')}">Date</span>
                                 </div>
                                 <div th:if="${taskStatus.submissionNote != null}" class="muted-text" style="font-size: 0.84rem; margin-top: 6px;">
                                     Note: <span th:text="${taskStatus.submissionNote}">Note</span>
                                 </div>
                             </div>
-                            <div style="display: flex; gap: 8px;">
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <a th:if="${taskStatus.hasLink()}"
+                                   th:href="${taskStatus.submissionLink}"
+                                   target="_blank" rel="noopener noreferrer"
+                                   class="btn btn-secondary btn-sm">Open Link</a>
                                 <a th:if="${taskStatus.hasFile()}"
                                    th:href="@{/assignments/{id}/submission/{sid}/download(id=${assignment.id}, sid=${taskStatus.id})}"
                                    class="btn btn-secondary btn-sm">Download File</a>
                                 <form th:unless="${assignment.closed}"
                                       th:action="@{/assignments/{id}/unsubmit(id=${assignment.id})}" method="post"
-                                      onsubmit="return confirm('Undo submission and remove your uploaded file?');" style="margin: 0;">
+                                      onsubmit="return confirm('Undo submission and remove your submitted file/link?');" style="margin: 0;">
                                     <button type="submit" class="btn btn-danger btn-sm">Unsubmit</button>
                                 </form>
                             </div>
@@ -105,39 +119,88 @@
                     </div>
 
                     <div th:if="${assignment.closed}" class="alert alert-warning" style="margin-top: 14px; margin-bottom: 0;">
-                        Submissions closed on <strong th:text="${assignment.formattedCloseAt}">Close date</strong>. You can no longer replace or unsubmit your file.
+                        Submissions closed on <strong th:text="${assignment.formattedCloseAt}">Close date</strong>. You can no longer update or unsubmit your work.
                     </div>
 
-                    <form th:unless="${assignment.closed}" th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data" style="margin-top: 16px;">
+                    <form th:unless="${assignment.closed}" id="update-submit-form"
+                          th:action="@{/assignments/{id}/submit(id=${assignment.id})}"
+                          method="post" enctype="multipart/form-data" style="margin-top: 16px;">
+                        <input type="hidden" name="link" class="attached-link-url" th:value="${taskStatus.submissionLink}">
+                        <input type="hidden" name="linkDescription" class="attached-link-desc" th:value="${taskStatus.submissionLinkText}">
+
                         <div class="form-group">
-                            <label for="replaceFile">Replace submitted file</label>
-                            <input type="file" id="replaceFile" name="file" required
+                            <label for="replaceFile">Upload new file (optional)</label>
+                            <input type="file" id="replaceFile" name="file"
                                    accept=".pdf,.doc,.docx,.txt,.zip,.png,.jpg,.jpeg" class="form-control">
                         </div>
+
+                        <div class="form-group">
+                            <label>Link attachment (optional)</label>
+                            <div>
+                                <button type="button" class="btn btn-secondary btn-sm attach-link-trigger">Attach Link</button>
+                            </div>
+                            <div class="attached-link-preview"
+                                 th:style="${taskStatus.hasLink()} ? '' : 'display: none;'">
+                                <div style="min-width: 0; flex: 1; word-break: break-all;">
+                                    <strong class="attached-link-preview-title" style="font-size: 0.86rem; color: var(--text-heading);"
+                                            th:text="${taskStatus.hasLink() ? taskStatus.displayLinkText : ''}">Link description</strong>
+                                    <div class="attached-link-preview-url muted-text" style="font-size: 0.78rem;"
+                                         th:text="${taskStatus.hasLink() ? taskStatus.submissionLink : ''}">https://example.com</div>
+                                </div>
+                                <div style="display: flex; gap: 6px;">
+                                    <button type="button" class="btn btn-secondary btn-sm attach-link-trigger">Edit</button>
+                                    <button type="button" class="btn btn-danger btn-sm remove-link-btn">Remove</button>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="form-group">
                             <label for="replaceNote">Note to teacher (optional)</label>
                             <input type="text" id="replaceNote" name="note" maxlength="500"
-                                   th:value="${taskStatus.submissionNote}" class="form-control" placeholder="Updated file note...">
+                                   th:value="${taskStatus.submissionNote}" class="form-control" placeholder="Updated note...">
                         </div>
-                        <button type="submit" class="btn btn-primary btn-sm">Upload Replacement</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Update Submission</button>
                     </form>
                 </div>
 
-                <!-- Not submitted yet: closed notice or file required -->
+                <!-- Not submitted yet: closed notice or file/link submission form -->
                 <div th:unless="${done}">
                     <div th:if="${assignment.closed}" class="alert alert-error" style="margin: 0;">
                         This assignment closed on <strong th:text="${assignment.formattedCloseAt}">Close date</strong>. Submissions are no longer accepted.
                     </div>
                     <div th:unless="${assignment.closed}">
                         <p class="muted-text" style="margin: 0 0 14px 0; font-size: 0.86rem;">
-                            Attach a file based on your teacher's instructions to submit this assignment (PDF, DOC, DOCX, TXT, ZIP, PNG, JPG — max 10 MB).
+                            Upload a file (PDF, DOC, DOCX, TXT, ZIP, PNG, JPG — max 10 MB), attach a link, or submit both.
                         </p>
-                        <form th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data">
+                        <form id="initial-submit-form"
+                              th:action="@{/assignments/{id}/submit(id=${assignment.id})}"
+                              method="post" enctype="multipart/form-data">
+                            <input type="hidden" name="link" class="attached-link-url">
+                            <input type="hidden" name="linkDescription" class="attached-link-desc">
+
                             <div class="form-group">
-                                <label for="file">Submission File *</label>
-                                <input type="file" id="file" name="file" required
+                                <label for="file">Submission File (optional if link is attached)</label>
+                                <input type="file" id="file" name="file"
                                        accept=".pdf,.doc,.docx,.txt,.zip,.png,.jpg,.jpeg" class="form-control">
                             </div>
+
+                            <div class="form-group">
+                                <label>Link attachment (optional if file is uploaded)</label>
+                                <div>
+                                    <button type="button" id="attach-link-btn" class="btn btn-secondary btn-sm attach-link-trigger">Attach Link</button>
+                                </div>
+                                <div class="attached-link-preview" style="display: none;">
+                                    <div style="min-width: 0; flex: 1; word-break: break-all;">
+                                        <strong class="attached-link-preview-title" style="font-size: 0.86rem; color: var(--text-heading);">Link description</strong>
+                                        <div class="attached-link-preview-url muted-text" style="font-size: 0.78rem;">https://example.com</div>
+                                    </div>
+                                    <div style="display: flex; gap: 6px;">
+                                        <button type="button" class="btn btn-secondary btn-sm attach-link-trigger">Edit</button>
+                                        <button type="button" class="btn btn-danger btn-sm remove-link-btn">Remove</button>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="form-group">
                                 <label for="note">Note to teacher (optional)</label>
                                 <input type="text" id="note" name="note" maxlength="500" class="form-control" placeholder="Add a short note about your submission...">
@@ -222,8 +285,8 @@
                             <tr>
                                 <th>Student</th>
                                 <th style="width: 110px;">Status</th>
-                                <th>Submitted File &amp; Note</th>
-                                <th style="width: 120px;">Action</th>
+                                <th>Submitted Work &amp; Note</th>
+                                <th style="width: 170px;">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -237,22 +300,37 @@
                                     <span th:unless="${row.done}" class="badge badge-pending">Pending</span>
                                 </td>
                                 <td>
-                                    <div th:if="${row.taskStatus != null and row.taskStatus.hasFile()}">
-                                        <strong th:text="${row.taskStatus.originalFileName}" style="font-size: 0.86rem;">file.pdf</strong>
-                                        <div class="muted-text tabular" style="font-size: 0.78rem;">
-                                            <span th:text="${row.taskStatus.formattedSize}">120 KB</span>
-                                            <span th:if="${row.taskStatus.submittedAt != null}"
-                                                  th:text="${' · ' + #temporals.format(row.taskStatus.submittedAt, 'MMM d, yyyy HH:mm')}"></span>
+                                    <div th:if="${row.taskStatus != null and (row.taskStatus.hasFile() or row.taskStatus.hasLink())}">
+                                        <div th:if="${row.taskStatus.hasFile()}">
+                                            <strong th:text="${row.taskStatus.originalFileName}" style="font-size: 0.86rem;">file.pdf</strong>
+                                            <span class="muted-text tabular" style="font-size: 0.78rem;" th:text="${' (' + row.taskStatus.formattedSize + ')'}"> (120 KB)</span>
                                         </div>
+                                        <div th:if="${row.taskStatus.hasLink()}" style="font-size: 0.82rem; word-break: break-all; margin-top: 2px;">
+                                            Link:
+                                            <a th:href="${row.taskStatus.submissionLink}"
+                                               th:text="${row.taskStatus.displayLinkText}"
+                                               target="_blank" rel="noopener noreferrer">Project Link</a>
+                                            <div th:if="${row.taskStatus.hasCustomLinkText()}"
+                                                 th:text="${row.taskStatus.submissionLink}"
+                                                 class="muted-text" style="font-size: 0.76rem;">https://example.com</div>
+                                        </div>
+                                        <div th:if="${row.taskStatus.submittedAt != null}" class="muted-text tabular" style="font-size: 0.78rem; margin-top: 2px;"
+                                             th:text="${'Submitted ' + #temporals.format(row.taskStatus.submittedAt, 'MMM d, yyyy HH:mm')}"></div>
                                         <div th:if="${row.taskStatus.submissionNote != null}" class="muted-text" style="font-size: 0.8rem; margin-top: 2px;" th:text="${row.taskStatus.submissionNote}"></div>
                                     </div>
-                                    <span th:unless="${row.taskStatus != null and row.taskStatus.hasFile()}" class="muted-text" style="font-size: 0.82rem;">No file uploaded</span>
+                                    <span th:unless="${row.taskStatus != null and (row.taskStatus.hasFile() or row.taskStatus.hasLink())}" class="muted-text" style="font-size: 0.82rem;">No file or link uploaded</span>
                                 </td>
                                 <td>
-                                    <a th:if="${row.taskStatus != null and row.taskStatus.hasFile()}"
-                                       th:href="@{/assignments/{id}/submission/{sid}/download(id=${assignment.id}, sid=${row.taskStatus.id})}"
-                                       class="btn btn-primary btn-sm">Download</a>
-                                    <span th:unless="${row.taskStatus != null and row.taskStatus.hasFile()}" class="muted-text">—</span>
+                                    <div th:if="${row.taskStatus != null and (row.taskStatus.hasFile() or row.taskStatus.hasLink())}" style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                        <a th:if="${row.taskStatus.hasFile()}"
+                                           th:href="@{/assignments/{id}/submission/{sid}/download(id=${assignment.id}, sid=${row.taskStatus.id})}"
+                                           class="btn btn-primary btn-sm">Download</a>
+                                        <a th:if="${row.taskStatus.hasLink()}"
+                                           th:href="${row.taskStatus.submissionLink}"
+                                           target="_blank" rel="noopener noreferrer"
+                                           class="btn btn-secondary btn-sm">Open Link</a>
+                                    </div>
+                                    <span th:unless="${row.taskStatus != null and (row.taskStatus.hasFile() or row.taskStatus.hasLink())}" class="muted-text">—</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -343,5 +421,132 @@
         </main>
     </div>
 </div>
+
+<!-- Attach Link Popup Modal -->
+<div sec:authorize="hasRole('STUDENT')" id="attach-link-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="attach-link-modal-title">
+    <div class="modal-dialog">
+        <h3 id="attach-link-modal-title">Link</h3>
+        <div id="modal-link-error" class="alert alert-error" style="display: none; margin-bottom: 12px;"></div>
+        <div class="form-group">
+            <label for="modal-link-url">Web address (required)</label>
+            <input type="url" id="modal-link-url" class="form-control" placeholder="https://" maxlength="1000" autocomplete="off">
+        </div>
+        <div class="form-group" style="margin-bottom: 0;">
+            <label for="modal-link-desc">Description</label>
+            <input type="text" id="modal-link-desc" class="form-control" placeholder="Enter description" maxlength="255" autocomplete="off">
+        </div>
+        <div class="modal-actions">
+            <button type="button" id="modal-link-cancel" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="modal-link-attach" class="btn btn-primary">Attach</button>
+        </div>
+    </div>
+</div>
+
+<script sec:authorize="hasRole('STUDENT')">
+(function () {
+    const modal = document.getElementById("attach-link-modal");
+    if (!modal) return;
+
+    const urlInput = document.getElementById("modal-link-url");
+    const descInput = document.getElementById("modal-link-desc");
+    const errorBox = document.getElementById("modal-link-error");
+    const cancelBtn = document.getElementById("modal-link-cancel");
+    const attachBtn = document.getElementById("modal-link-attach");
+
+    let activeForm = null;
+
+    function normalizeUrl(raw) {
+        const trimmed = (raw || "").trim();
+        if (!trimmed) return null;
+        const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ? trimmed : "https://" + trimmed;
+        try {
+            const parsed = new URL(candidate);
+            if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+                return null;
+            }
+            if (!parsed.hostname || (!parsed.hostname.includes(".") && parsed.hostname.toLowerCase() !== "localhost")) {
+                return null;
+            }
+            return parsed.href;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function openModalForForm(form) {
+        activeForm = form;
+        const hiddenUrl = form.querySelector(".attached-link-url");
+        const hiddenDesc = form.querySelector(".attached-link-desc");
+        urlInput.value = hiddenUrl ? hiddenUrl.value : "";
+        descInput.value = hiddenDesc ? hiddenDesc.value : "";
+        errorBox.style.display = "none";
+        modal.classList.add("open");
+        setTimeout(() => urlInput.focus(), 10);
+    }
+
+    function closeModal() {
+        modal.classList.remove("open");
+        errorBox.style.display = "none";
+        activeForm = null;
+    }
+
+    function syncPreview(form, url, desc) {
+        const preview = form.querySelector(".attached-link-preview");
+        const titleEl = form.querySelector(".attached-link-preview-title");
+        const urlEl = form.querySelector(".attached-link-preview-url");
+        if (!preview) return;
+        if (!url) {
+            preview.style.display = "none";
+            return;
+        }
+        titleEl.textContent = desc || url;
+        urlEl.textContent = desc ? url : "";
+        preview.style.display = "flex";
+    }
+
+    document.querySelectorAll(".attach-link-trigger").forEach(btn => {
+        btn.addEventListener("click", function () {
+            const form = btn.closest("form");
+            if (form) openModalForForm(form);
+        });
+    });
+
+    document.querySelectorAll(".remove-link-btn").forEach(btn => {
+        btn.addEventListener("click", function () {
+            const form = btn.closest("form");
+            if (!form) return;
+            form.querySelector(".attached-link-url").value = "";
+            form.querySelector(".attached-link-desc").value = "";
+            syncPreview(form, "", "");
+        });
+    });
+
+    attachBtn.addEventListener("click", function () {
+        if (!activeForm) return;
+        const normalized = normalizeUrl(urlInput.value);
+        if (!normalized) {
+            errorBox.textContent = "Please enter a valid web address (e.g. https://drive.google.com/...).";
+            errorBox.style.display = "block";
+            urlInput.focus();
+            return;
+        }
+        const desc = (descInput.value || "").trim();
+        activeForm.querySelector(".attached-link-url").value = normalized;
+        activeForm.querySelector(".attached-link-desc").value = desc;
+        syncPreview(activeForm, normalized, desc);
+        closeModal();
+    });
+
+    cancelBtn.addEventListener("click", closeModal);
+    modal.addEventListener("click", function (e) {
+        if (e.target === modal) closeModal();
+    });
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && modal.classList.contains("open")) {
+            closeModal();
+        }
+    });
+})();
+</script>
 </body>
 </html>

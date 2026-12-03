@@ -473,6 +473,57 @@ class StudyhubServiceTests {
                 () -> statusService.unsubmit(student, closedTask));
     }
 
+    @Test
+    void studentCanSubmitLinkOnlyFileAndLinkTogetherAndUnsubmitClearsBoth(@TempDir Path tempDir) throws Exception {
+        FileStorageService storage = new FileStorageService(tempDir.toString());
+        TaskStatusService statusService = new TaskStatusService(taskStatusRepository, assignmentRepository, storage);
+
+        User student = makeUser(7L, Role.STUDENT);
+        Assignment task = new Assignment();
+        task.setId(91L);
+        task.setType(AssignmentType.TASK);
+        task.setDueDate(LocalDate.of(2026, 12, 20));
+
+        when(taskStatusRepository.findByStudentAndAssignment(student, task)).thenReturn(Optional.empty());
+        when(taskStatusRepository.save(any(TaskStatus.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Link only (auto-prepends https:// when scheme omitted)
+        TaskStatus linkOnly = statusService.submitFile(student, task, null, "drive.google.com/file/d/abc", "Drive link");
+        assertTrue(linkOnly.isDone());
+        assertFalse(linkOnly.hasFile());
+        assertTrue(linkOnly.hasLink());
+        assertEquals("https://drive.google.com/file/d/abc", linkOnly.getSubmissionLink());
+        assertEquals("Drive link", linkOnly.getSubmissionNote());
+
+        // Validation guards
+        assertThrows(IllegalArgumentException.class,
+                () -> statusService.submitFile(student, task, null, "javascript:alert(1)", null));
+        assertThrows(IllegalArgumentException.class,
+                () -> statusService.submitFile(student, task, null, "   ", null));
+
+        // Both file and link with description together
+        when(taskStatusRepository.findByStudentAndAssignment(student, task)).thenReturn(Optional.of(linkOnly));
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "slides.pdf", "application/pdf", "%PDF-1.4\nslides".getBytes(StandardCharsets.UTF_8));
+        TaskStatus both = statusService.submitFile(student, task, file,
+                "https://github.com/studyhub/demo", "Demo GitHub Repository", "Both attached");
+        assertTrue(both.isDone());
+        assertTrue(both.hasFile());
+        assertTrue(both.hasLink());
+        assertEquals("slides.pdf", both.getOriginalFileName());
+        assertEquals("https://github.com/studyhub/demo", both.getSubmissionLink());
+        assertEquals("Demo GitHub Repository", both.getSubmissionLinkText());
+        assertEquals("Demo GitHub Repository", both.getDisplayLinkText());
+
+        // Unsubmit clears file, link, and link description
+        statusService.unsubmit(student, task);
+        assertFalse(both.isDone());
+        assertFalse(both.hasFile());
+        assertFalse(both.hasLink());
+        assertNull(both.getSubmissionLink());
+        assertNull(both.getSubmissionLinkText());
+    }
+
     private User makeUser(Long id, Role role) {
         User u = new User();
         u.setId(id);

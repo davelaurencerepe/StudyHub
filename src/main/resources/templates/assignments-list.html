@@ -125,7 +125,7 @@
                                        class="btn btn-secondary btn-sm">View Score</a>
                                     <a th:if="${!v.assignment.quiz and !v.done and !v.closed}"
                                        th:href="@{/assignments/{id}(id=${v.assignment.id})}"
-                                       class="btn btn-primary btn-sm">Submit File</a>
+                                       class="btn btn-primary btn-sm">Submit</a>
                                     <a th:if="${!v.assignment.quiz and (v.done or v.closed)}"
                                        th:href="@{/assignments/{id}(id=${v.assignment.id})}"
                                        th:text="${v.done ? 'Submission' : 'Closed'}"

@@ -3,6 +3,7 @@ package com.studyhub.studyhub;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -619,6 +620,86 @@ class SecurityAndControllerTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/assignments/50"))
                 .andExpect(flash().attributeExists("error"));
+    }
+
+    @Test
+    void studentCanSubmitLinkOrBothFileAndLinkAndViewsShowThem() throws Exception {
+        User teacher = makeUser(1L, "teacher@studyhub.com", Role.TEACHER);
+        User student = makeUser(2L, "student@studyhub.com", Role.STUDENT);
+        StudyClass sc = makeClass(100L, teacher, "K4M9P2");
+
+        Assignment task = new Assignment();
+        task.setId(20L);
+        task.setTitle("Project Submission");
+        task.setDueDate(LocalDate.of(2026, 12, 20));
+        task.setType(AssignmentType.TASK);
+        task.setStudyClass(sc);
+
+        TaskStatus statusWithBoth = new TaskStatus(student, task, true);
+        statusWithBoth.setId(301L);
+        statusWithBoth.setOriginalFileName("report.pdf");
+        statusWithBoth.setStoredFileName("uuid-report.pdf");
+        statusWithBoth.setFileSize(2048L);
+        statusWithBoth.setSubmissionLink("https://github.com/student/project");
+        statusWithBoth.setSubmissionLinkText("GitHub Project Repo");
+        statusWithBoth.setSubmissionNote("Repo and report");
+
+        when(userService.getByEmail("teacher@studyhub.com")).thenReturn(teacher);
+        when(userService.getByEmail("student@studyhub.com")).thenReturn(student);
+        when(assignmentService.findById(20L)).thenReturn(task);
+        when(taskStatusService.findByStudentAndAssignment(student, task)).thenReturn(Optional.of(statusWithBoth));
+        when(studyClassService.getEnrolledStudents(sc)).thenReturn(List.of(student));
+        when(assignmentService.getStudentProgress(task, List.of(student)))
+                .thenReturn(List.of(new AssignmentService.StudentProgressRow(student, true, statusWithBoth)));
+
+        // Link only with description (no file part)
+        mockMvc.perform(post("/assignments/20/submit")
+                        .param("link", "https://drive.google.com/file/d/xyz")
+                        .param("linkDescription", "Shared Google Doc")
+                        .param("note", "Shared doc")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/20"));
+
+        verify(taskStatusService).submitFile(eq(student), eq(task), isNull(),
+                eq("https://drive.google.com/file/d/xyz"), eq("Shared Google Doc"), eq("Shared doc"));
+
+        // Both file and link
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "report.pdf", "application/pdf", "%PDF-1.4\nbody".getBytes(StandardCharsets.UTF_8));
+        mockMvc.perform(multipart("/assignments/20/submit")
+                        .file(file)
+                        .param("link", "https://github.com/student/project")
+                        .param("linkDescription", "GitHub Project Repo")
+                        .param("note", "Repo and report")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/20"));
+
+        verify(taskStatusService).submitFile(eq(student), eq(task), any(),
+                eq("https://github.com/student/project"), eq("GitHub Project Repo"), eq("Repo and report"));
+
+        // Student detail shows Attach Link modal + both file and link description
+        mockMvc.perform(get("/assignments/20").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("assignments-detail"))
+                .andExpect(content().string(containsString("attach-link-modal")))
+                .andExpect(content().string(containsString("Web address (required)")))
+                .andExpect(content().string(containsString("GitHub Project Repo")))
+                .andExpect(content().string(containsString("https://github.com/student/project")))
+                .andExpect(content().string(containsString("Open Link")))
+                .andExpect(content().string(containsString("Download File")));
+
+        // Teacher detail table shows link description, Download, and Open Link
+        mockMvc.perform(get("/assignments/20").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("assignments-detail"))
+                .andExpect(content().string(containsString("GitHub Project Repo")))
+                .andExpect(content().string(containsString("https://github.com/student/project")))
+                .andExpect(content().string(containsString("Open Link")))
+                .andExpect(content().string(containsString("Download")));
     }
 
     private User makeUser(Long id, String email, Role role) {

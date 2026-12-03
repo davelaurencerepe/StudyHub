@@ -41,6 +41,12 @@ public class TaskStatus {
     private String contentType;
     private Long fileSize;
 
+    @Column(name = "submission_link", length = 1000)
+    private String submissionLink;
+
+    @Column(name = "submission_link_text", length = 255)
+    private String submissionLinkText;
+
     @Column(length = 500)
     private String submissionNote;
 
@@ -72,11 +78,27 @@ public class TaskStatus {
     public void setContentType(String contentType) { this.contentType = contentType; }
     public Long getFileSize() { return fileSize; }
     public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
+    public String getSubmissionLink() { return submissionLink; }
+    public void setSubmissionLink(String submissionLink) { this.submissionLink = submissionLink; }
+    public String getSubmissionLinkText() { return submissionLinkText; }
+    public void setSubmissionLinkText(String submissionLinkText) { this.submissionLinkText = submissionLinkText; }
     public String getSubmissionNote() { return submissionNote; }
     public void setSubmissionNote(String submissionNote) { this.submissionNote = submissionNote; }
 
     public boolean hasFile() {
         return storedFileName != null && !storedFileName.isBlank();
+    }
+
+    public boolean hasLink() {
+        return submissionLink != null && !submissionLink.isBlank();
+    }
+
+    public boolean hasCustomLinkText() {
+        return submissionLinkText != null && !submissionLinkText.isBlank();
+    }
+
+    public String getDisplayLinkText() {
+        return hasCustomLinkText() ? submissionLinkText : submissionLink;
     }
 
     public String getFormattedSize() {

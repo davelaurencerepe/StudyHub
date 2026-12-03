@@ -1,8 +1,10 @@
 package com.studyhub.studyhub.service;
 
+import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -32,36 +34,74 @@ public class TaskStatusService {
         this.fileStorageService = fileStorageService;
     }
 
-    /** Student submits a required file to mark a TASK assignment as submitted. */
+    /** Student submits a required file and/or link to mark a TASK assignment as submitted. */
     @Transactional
     public TaskStatus submitFile(User student, Assignment assignment, MultipartFile file, String note) {
+        return submitFile(student, assignment, file, null, null, note);
+    }
+
+    /** Student submits a file, an external link, or both for a TASK assignment. */
+    @Transactional
+    public TaskStatus submitFile(User student,
+                                 Assignment assignment,
+                                 MultipartFile file,
+                                 String link,
+                                 String note) {
+        return submitFile(student, assignment, file, link, null, note);
+    }
+
+    /** Student submits a file and/or link with optional link display text for a TASK assignment. */
+    @Transactional
+    public TaskStatus submitFile(User student,
+                                 Assignment assignment,
+                                 MultipartFile file,
+                                 String link,
+                                 String linkText,
+                                 String note) {
         if (assignment.getType() != AssignmentType.TASK) {
             throw new IllegalArgumentException("Quizzes must be completed through the quiz form.");
         }
         if (assignment.isClosed()) {
             throw new IllegalArgumentException("Submissions are closed for this assignment.");
         }
-        String storedName = fileStorageService.storeSubmission(file);
+
+        boolean hasNewFile = file != null && !file.isEmpty();
+        String normalizedLink = normalizeAndValidateLink(link);
+        String normalizedLinkText = (normalizedLink == null || linkText == null || linkText.isBlank())
+                ? null
+                : linkText.trim();
+        if (normalizedLinkText != null && normalizedLinkText.length() > 255) {
+            throw new IllegalArgumentException("Link description must be 255 characters or fewer.");
+        }
 
         TaskStatus status = taskStatusRepository
                 .findByStudentAndAssignment(student, assignment)
                 .orElseGet(() -> new TaskStatus(student, assignment, false));
 
-        if (status.hasFile()) {
-            fileStorageService.delete(status.getStoredFileName());
+        if (!hasNewFile && normalizedLink == null && !status.hasFile()) {
+            throw new IllegalArgumentException("Please choose a file to upload or attach a link.");
+        }
+
+        if (hasNewFile) {
+            String storedName = fileStorageService.storeSubmission(file);
+            if (status.hasFile()) {
+                fileStorageService.delete(status.getStoredFileName());
+            }
+            status.setOriginalFileName(file.getOriginalFilename());
+            status.setStoredFileName(storedName);
+            status.setContentType(file.getContentType());
+            status.setFileSize(file.getSize());
         }
 
         status.setDone(true);
         status.setSubmittedAt(LocalDateTime.now());
-        status.setOriginalFileName(file.getOriginalFilename());
-        status.setStoredFileName(storedName);
-        status.setContentType(file.getContentType());
-        status.setFileSize(file.getSize());
+        status.setSubmissionLink(normalizedLink);
+        status.setSubmissionLinkText(normalizedLinkText);
         status.setSubmissionNote(note == null || note.isBlank() ? null : note.trim());
         return taskStatusRepository.save(status);
     }
 
-    /** Student undoes submission and removes their uploaded file. */
+    /** Student undoes submission and removes their uploaded file and/or link. */
     @Transactional
     public void unsubmit(User student, Assignment assignment) {
         if (assignment.getType() != AssignmentType.TASK) {
@@ -83,8 +123,41 @@ public class TaskStatusService {
         status.setStoredFileName(null);
         status.setContentType(null);
         status.setFileSize(null);
+        status.setSubmissionLink(null);
+        status.setSubmissionLinkText(null);
         status.setSubmissionNote(null);
         taskStatusRepository.save(status);
+    }
+
+    private String normalizeAndValidateLink(String rawLink) {
+        if (rawLink == null || rawLink.isBlank()) {
+            return null;
+        }
+        String candidate = rawLink.trim();
+        if (!candidate.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) {
+            candidate = "https://" + candidate;
+        }
+        if (candidate.length() > 1000) {
+            throw new IllegalArgumentException("Link must be 1000 characters or fewer.");
+        }
+        try {
+            URI uri = URI.create(candidate);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                throw new IllegalArgumentException("Link must start with http:// or https://.");
+            }
+            String host = uri.getHost();
+            if (host == null || host.isBlank() || (!host.contains(".") && !"localhost".equalsIgnoreCase(host))) {
+                throw new IllegalArgumentException("Please enter a valid link URL (e.g. https://drive.google.com/...).");
+            }
+            return uri.toString();
+        } catch (IllegalArgumentException e) {
+            if (e.getMessage() != null && (e.getMessage().startsWith("Link must")
+                    || e.getMessage().startsWith("Please enter a valid link"))) {
+                throw e;
+            }
+            throw new IllegalArgumentException("Please enter a valid link URL (e.g. https://drive.google.com/...).");
+        }
     }
 
     @Transactional

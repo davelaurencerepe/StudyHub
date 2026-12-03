@@ -147,10 +147,12 @@ public class AssignmentController {
         return "assignments-detail";
     }
 
-    // ---------- student: file submission & undo ----------
+    // ---------- student: file and/or link submission & undo ----------
     @PostMapping("/{id}/submit")
     public String submitFile(@PathVariable Long id,
-                             @RequestParam("file") MultipartFile file,
+                             @RequestParam(value = "file", required = false) MultipartFile file,
+                             @RequestParam(required = false) String link,
+                             @RequestParam(required = false) String linkDescription,
                              @RequestParam(required = false) String note,
                              Principal principal,
                              RedirectAttributes redirect) {
@@ -159,7 +161,13 @@ public class AssignmentController {
         studyClassService.verifyAccess(assignment.getStudyClass(), student);
 
         try {
-            taskStatusService.submitFile(student, assignment, file, note);
+            if (link == null && linkDescription == null) {
+                taskStatusService.submitFile(student, assignment, file, note);
+            } else if (linkDescription == null) {
+                taskStatusService.submitFile(student, assignment, file, link, note);
+            } else {
+                taskStatusService.submitFile(student, assignment, file, link, linkDescription, note);
+            }
             redirect.addFlashAttribute("message", "Assignment submitted successfully.");
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute("error", e.getMessage());
@@ -175,7 +183,7 @@ public class AssignmentController {
 
         try {
             taskStatusService.unsubmit(student, assignment);
-            redirect.addFlashAttribute("message", "Submission undone. Upload a new file when ready.");
+            redirect.addFlashAttribute("message", "Submission undone. Upload a file or attach a link when ready.");
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute("error", e.getMessage());
         }
@@ -214,7 +222,7 @@ public class AssignmentController {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public String submissionTooLarge(RedirectAttributes redirect) {
-        redirect.addFlashAttribute("error", "Uploaded file is too large (limit is 10 MB).");
+        redirect.addFlashAttribute("error", "Uploaded file is too large (limit is 10 MB). You can attach a link instead for larger files.");
         return "redirect:/assignments";
     }
 

@@ -247,7 +247,7 @@
                                         <span th:text="${v.daysLeft}">3</span>d left
                                     </span>
                                     <a th:if="${v.assignment.quiz and !v.closed}" th:href="@{/assignments/{id}/quiz(id=${v.assignment.id})}" class="btn btn-primary btn-sm">Take Quiz</a>
-                                    <a th:if="${!v.assignment.quiz and !v.closed}" th:href="@{/assignments/{id}(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Submit File</a>
+                                    <a th:if="${!v.assignment.quiz and !v.closed}" th:href="@{/assignments/{id}(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Submit</a>
                                     <a th:if="${v.closed}" th:href="@{/assignments/{id}(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Closed</a>
                                 </div>
                             </div>
