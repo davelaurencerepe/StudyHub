@@ -24,6 +24,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -76,6 +77,7 @@ import com.studyhub.studyhub.service.UserService;
         GlobalExceptionHandler.class
 })
 @Import(SecurityConfig.class)
+@TestPropertySource(properties = "studyhub.teacher-code=TEACH2026")
 class SecurityAndControllerTests {
 
     @Autowired private MockMvc mockMvc;
@@ -104,21 +106,50 @@ class SecurityAndControllerTests {
     }
 
     @Test
-    void publicRegisterAlwaysCreatesStudentIgnoringRoleParam() throws Exception {
+    void teacherRegistrationRequiresValidTeacherAccessCode() throws Exception {
         when(userService.emailExists("alice@studyhub.com")).thenReturn(false);
 
+        // Wrong or missing code -> blocked on register page
         mockMvc.perform(post("/register")
                         .with(csrf())
                         .param("name", "Alice")
                         .param("email", "alice@studyhub.com")
                         .param("password", "secret123")
                         .param("confirmPassword", "secret123")
-                        .param("role", "TEACHER"))
+                        .param("role", "TEACHER")
+                        .param("teacherAccessCode", "WRONGCODE"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("register"))
+                .andExpect(model().attributeExists("error"));
+
+        verify(userService, never()).registerUser(any(), any(), any(), any());
+
+        // Student signup works without a teacher code
+        mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("name", "Bob")
+                        .param("email", "bob@studyhub.com")
+                        .param("password", "secret123")
+                        .param("confirmPassword", "secret123")
+                        .param("role", "STUDENT"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/login?registered"));
 
-        verify(userService).registerStudent("Alice", "alice@studyhub.com", "secret123");
-        verify(userService, never()).registerUser(any(), any(), any(), any());
+        verify(userService).registerStudent("Bob", "bob@studyhub.com", "secret123");
+
+        // Valid teacher access code -> creates TEACHER account
+        mockMvc.perform(post("/register")
+                        .with(csrf())
+                        .param("name", "Prof. Alice")
+                        .param("email", "alice@studyhub.com")
+                        .param("password", "secret123")
+                        .param("confirmPassword", "secret123")
+                        .param("role", "TEACHER")
+                        .param("teacherAccessCode", "TEACH2026"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?registered"));
+
+        verify(userService).registerUser("Prof. Alice", "alice@studyhub.com", "secret123", Role.TEACHER);
     }
 
     @Test

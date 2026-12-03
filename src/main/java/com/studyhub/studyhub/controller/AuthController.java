@@ -1,5 +1,9 @@
 package com.studyhub.studyhub.controller;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,9 +17,12 @@ import com.studyhub.studyhub.service.UserService;
 public class AuthController {
 
     private final UserService userService;
+    private final String teacherCode;
 
-    public AuthController(UserService userService) {
+    public AuthController(UserService userService,
+                          @Value("${studyhub.teacher-code:}") String teacherCode) {
         this.userService = userService;
+        this.teacherCode = teacherCode;
     }
 
     @GetMapping("/login")
@@ -33,10 +40,13 @@ public class AuthController {
                            @RequestParam String email,
                            @RequestParam String password,
                            @RequestParam String confirmPassword,
+                           @RequestParam(defaultValue = "STUDENT") String role,
+                           @RequestParam(required = false) String teacherAccessCode,
                            Model model) {
 
         model.addAttribute("name", name);
         model.addAttribute("email", email);
+        model.addAttribute("role", role);
 
         if (name.isBlank() || email.isBlank() || password.isBlank()) {
             model.addAttribute("error", "Please fill in all fields.");
@@ -60,8 +70,24 @@ public class AuthController {
             return "register";
         }
 
-        // Public registration always creates a STUDENT account; teachers are provisioned separately.
-        userService.registerStudent(name.trim(), normalizedEmail, password);
+        if ("TEACHER".equalsIgnoreCase(role)) {
+            if (!isValidTeacherCode(teacherAccessCode)) {
+                model.addAttribute("error", "Invalid teacher access code.");
+                return "register";
+            }
+            userService.registerUser(name.trim(), normalizedEmail, password, Role.TEACHER);
+        } else {
+            userService.registerStudent(name.trim(), normalizedEmail, password);
+        }
         return "redirect:/login?registered";
+    }
+
+    private boolean isValidTeacherCode(String provided) {
+        if (teacherCode == null || teacherCode.isBlank() || provided == null || provided.isBlank()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                teacherCode.trim().getBytes(StandardCharsets.UTF_8),
+                provided.trim().getBytes(StandardCharsets.UTF_8));
     }
 }
