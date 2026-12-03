@@ -88,6 +88,7 @@ public class AnnouncementService {
     @Transactional
     public void delete(Long id) {
         Announcement a = findById(id);
+        commentRepository.clearParentLinksByAnnouncement(a);
         commentRepository.deleteByAnnouncement(a);   // comments reference the announcement
         announcementRepository.delete(a);
     }

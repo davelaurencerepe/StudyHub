@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.studyhub.studyhub.model.Announcement;
-import com.studyhub.studyhub.model.Comment;
 import com.studyhub.studyhub.model.StudyClass;
 import com.studyhub.studyhub.model.User;
 import com.studyhub.studyhub.service.AnnouncementService;
@@ -52,10 +51,11 @@ public class AnnouncementController {
         List<StudyClass> allowedClasses = studyClassService.resolveAllowedClasses(currentUser, classId);
 
         List<Announcement> announcements = announcementService.searchForClasses(allowedClasses, keyword);
-        Map<Long, List<Comment>> comments = commentService.findGroupedByAnnouncements(announcements);
+        Map<Long, List<CommentService.CommentThread>> commentThreads =
+                commentService.findThreadsByAnnouncements(announcements);
 
         model.addAttribute("announcements", announcements);
-        model.addAttribute("comments", comments);
+        model.addAttribute("commentThreads", commentThreads);
         model.addAttribute("classes", allUserClasses);
         model.addAttribute("selectedClassId", classId);
         model.addAttribute("keyword", keyword);
@@ -172,10 +172,11 @@ public class AnnouncementController {
         return "redirect:/announcements";
     }
 
-    // ---------- everyone: discussion box ----------
+    // ---------- everyone: discussion box & replies ----------
     @PostMapping("/{id}/comments")
     public String addComment(@PathVariable Long id,
                              @RequestParam String text,
+                             @RequestParam(required = false) Long parentCommentId,
                              @RequestParam(required = false) String keyword,
                              @RequestParam(required = false) Long classId,
                              Principal principal,
@@ -189,7 +190,11 @@ public class AnnouncementController {
         } else if (text.trim().length() > 500) {
             redirect.addFlashAttribute("error", "Comment must be 500 characters or fewer.");
         } else {
-            commentService.add(id, text, user);
+            commentService.add(id, text, user, parentCommentId);
+            if (parentCommentId != null) {
+                redirect.addFlashAttribute("expandedCommentIds", commentService.findAncestorIds(parentCommentId));
+                return redirectToComment(parentCommentId, keyword, classId, redirect);
+            }
         }
         return redirectToAnnouncement(id, keyword, classId, redirect);
     }
@@ -218,6 +223,16 @@ public class AnnouncementController {
             redirect.addAttribute("classId", classId);
         }
         return "redirect:/announcements#announcement-" + id;
+    }
+
+    private String redirectToComment(Long commentId, String keyword, Long classId, RedirectAttributes redirect) {
+        if (keyword != null && !keyword.isBlank()) {
+            redirect.addAttribute("keyword", keyword);
+        }
+        if (classId != null) {
+            redirect.addAttribute("classId", classId);
+        }
+        return "redirect:/announcements#comment-" + commentId;
     }
 
     private String validate(String title, String content, Long classId) {

@@ -52,7 +52,7 @@
                         </div>
                         <p class="muted-text tabular" style="font-size: 0.82rem; margin: 4px 0 0 0;">
                             Posted by <strong th:text="${a.author != null ? a.author.name : 'Unknown'}">Author</strong>
-                            &middot; <span th:text="${#temporals.format(a.postedAt, 'yyyy-MM-dd HH:mm')}">Date</span>
+                            &middot; <span th:text="${#temporals.format(a.postedAt, 'MMMM d, yyyy HH:mm')}">Date</span>
                         </p>
                     </div>
                     <div sec:authorize="hasRole('TEACHER')" style="display: flex; gap: 6px; flex-shrink: 0;">
@@ -65,45 +65,158 @@
 
                 <p th:text="${a.content}" style="white-space: pre-wrap; margin: 12px 0 0 0;">Announcement content goes here...</p>
 
-                <!-- Comments Section -->
+                <!-- Comments & Replies Section -->
                 <div class="comments-section">
                     <h4 style="margin: 0 0 10px 0; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted);">Discussion</h4>
 
-                    <div th:with="commList=${comments.get(a.id)}">
-                        <div th:if="${#lists.isEmpty(commList)}" class="muted-text" style="font-size: 0.84rem; margin-bottom: 10px;">
+                    <div th:with="threadList=${commentThreads.get(a.id)}">
+                        <div th:if="${#lists.isEmpty(threadList)}" class="muted-text" style="font-size: 0.84rem; margin-bottom: 10px;">
                             No comments yet.
                         </div>
-                        <div th:each="c : ${commList}" class="comment-item">
-                            <div class="comment-header">
-                                <div>
-                                    <span class="comment-author" th:text="${c.author != null ? c.author.name : 'User'}">User</span>
-                                    <span class="comment-date" th:text="${#temporals.format(c.createdAt, 'yyyy-MM-dd HH:mm')}">Date</span>
-                                </div>
-                                <form th:if="${#authorization.expression('hasRole(''TEACHER'')') or (c.author != null and c.author.id == currentUserId)}"
-                                      th:action="@{/announcements/{aid}/comments/{cid}/delete(aid=${a.id}, cid=${c.id})}"
-                                      method="post"
-                                      onsubmit="return confirm('Delete this comment?');"
-                                      style="margin: 0;">
-                                    <input type="hidden" name="keyword" th:value="${keyword}">
-                                    <input type="hidden" name="classId" th:value="${selectedClassId}">
-                                    <button type="submit" class="btn btn-secondary btn-sm" style="height: 24px; padding: 0 8px; font-size: 0.72rem;">Delete</button>
-                                </form>
-                            </div>
-                            <div th:text="${c.text}" style="margin-top: 4px;">Comment body</div>
-                        </div>
+                        <div th:unless="${#lists.isEmpty(threadList)}"
+                             th:replace="~{announcements-list :: commentThread(${threadList}, ${a})}"></div>
                     </div>
 
-                    <!-- Add Comment Form -->
-                    <form th:action="@{/announcements/{id}/comments(id=${a.id})}" method="post" class="filter-bar" style="margin-top: 10px;">
+                    <!-- Add Top-Level Comment Form (submits on Enter) -->
+                    <form th:action="@{/announcements/{id}/comments(id=${a.id})}" method="post" style="margin-top: 12px;">
                         <input type="hidden" name="keyword" th:value="${keyword}">
                         <input type="hidden" name="classId" th:value="${selectedClassId}">
-                        <input type="text" name="text" placeholder="Write a comment..." maxlength="500" required class="form-control" style="flex: 1; min-width: 180px;">
-                        <button type="submit" class="btn btn-secondary">Post</button>
+                        <input type="text" name="text" placeholder="Write a comment..." maxlength="500" required class="form-control">
                     </form>
                 </div>
             </div>
         </main>
     </div>
 </div>
+
+<!-- Recursive Comment Thread Fragment (Facebook-style bubble + View replies toggle) -->
+<th:block th:fragment="commentThread(nodes, announcement)">
+    <div th:each="node : ${nodes}"
+         th:with="c=${node.comment},
+                  replyCount=${node.totalReplyCount()},
+                  isExpanded=${expandedCommentIds != null and expandedCommentIds.contains(c.id)}"
+         th:id="${'comment-' + c.id}"
+         class="comment-item">
+
+        <div class="comment-row">
+            <div class="comment-bubble">
+                <div class="comment-bubble-head">
+                    <span class="comment-author" th:text="${c.author != null ? c.author.name : 'User'}">User</span>
+                    <span th:if="${c.author != null and c.author.role.name() == 'TEACHER'}" class="badge badge-pinned">Teacher</span>
+                </div>
+                <div class="comment-text" th:text="${c.text}">Comment body</div>
+            </div>
+
+            <div class="comment-actions"
+                 th:if="${#authorization.expression('hasRole(''TEACHER'')') or (c.author != null and c.author.id == currentUserId)}">
+                <form th:action="@{/announcements/{aid}/comments/{cid}/delete(aid=${announcement.id}, cid=${c.id})}"
+                      method="post"
+                      onsubmit="return confirm('Delete this comment?');"
+                      style="margin: 0;">
+                    <input type="hidden" name="keyword" th:value="${keyword}">
+                    <input type="hidden" name="classId" th:value="${selectedClassId}">
+                    <button type="submit" class="btn btn-secondary btn-sm" style="height: 26px; padding: 0 8px; font-size: 0.72rem;">Delete</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="comment-meta">
+            <span class="comment-date" th:text="${#temporals.format(c.createdAt, 'MMM d, yyyy HH:mm')}">Date</span>
+            <button type="button"
+                    class="comment-meta-btn comment-reply-btn reply-trigger"
+                    th:attr="data-reply-target=${'reply-form-' + c.id}">Reply</button>
+        </div>
+
+        <!-- Inline Reply Form (toggled when clicking Reply) -->
+        <form th:id="${'reply-form-' + c.id}"
+              th:action="@{/announcements/{id}/comments(id=${announcement.id})}"
+              method="post"
+              class="reply-form"
+              style="display: none;">
+            <input type="hidden" name="parentCommentId" th:value="${c.id}">
+            <input type="hidden" name="keyword" th:value="${keyword}">
+            <input type="hidden" name="classId" th:value="${selectedClassId}">
+            <div class="filter-bar">
+                <input type="text" name="text"
+                       th:placeholder="${'Reply to ' + (c.author != null ? c.author.name : 'comment') + '...'}"
+                       maxlength="500" required class="form-control" style="flex: 1; min-width: 160px; height: 32px;">
+                <button type="submit" class="btn btn-primary btn-sm">Reply</button>
+                <button type="button" class="btn btn-secondary btn-sm reply-cancel">Cancel</button>
+            </div>
+        </form>
+
+        <!-- Collapsible "View all N replies" toggle & nested replies -->
+        <div th:if="${replyCount > 0}">
+            <button type="button"
+                    class="view-replies-btn"
+                    th:attr="data-replies-target=${'replies-' + c.id},
+                             data-count=${replyCount},
+                             aria-expanded=${isExpanded}">
+                <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>
+                </svg>
+                <span class="view-replies-label"
+                      th:text="${isExpanded ? (replyCount == 1 ? 'Hide reply' : 'Hide replies') : (replyCount == 1 ? 'View 1 reply' : 'View all ' + replyCount + ' replies')}">
+                    View replies
+                </span>
+            </button>
+
+            <div th:id="${'replies-' + c.id}"
+                 class="comment-replies"
+                 th:style="${isExpanded} ? 'display: block;' : 'display: none;'">
+                <div th:replace="~{announcements-list :: commentThread(${node.replies}, ${announcement})}"></div>
+            </div>
+        </div>
+    </div>
+</th:block>
+
+<script>
+(function () {
+    document.querySelectorAll(".reply-trigger").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const targetId = btn.getAttribute("data-reply-target");
+            const form = document.getElementById(targetId);
+            if (!form) return;
+
+            document.querySelectorAll(".reply-form").forEach(function (other) {
+                if (other !== form) other.style.display = "none";
+            });
+
+            const opening = form.style.display === "none";
+            form.style.display = opening ? "block" : "none";
+            if (opening) {
+                const input = form.querySelector('input[name="text"]');
+                if (input) input.focus();
+            }
+        });
+    });
+
+    document.querySelectorAll(".reply-cancel").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const form = btn.closest(".reply-form");
+            if (form) form.style.display = "none";
+        });
+    });
+
+    document.querySelectorAll(".view-replies-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const targetId = btn.getAttribute("data-replies-target");
+            const count = parseInt(btn.getAttribute("data-count") || "1", 10);
+            const panel = document.getElementById(targetId);
+            const label = btn.querySelector(".view-replies-label");
+            if (!panel || !label) return;
+
+            const isHidden = panel.style.display === "none";
+            panel.style.display = isHidden ? "block" : "none";
+            btn.setAttribute("aria-expanded", isHidden ? "true" : "false");
+            if (isHidden) {
+                label.textContent = count === 1 ? "Hide reply" : "Hide replies";
+            } else {
+                label.textContent = count === 1 ? "View 1 reply" : "View all " + count + " replies";
+            }
+        });
+    });
+})();
+</script>
 </body>
 </html>

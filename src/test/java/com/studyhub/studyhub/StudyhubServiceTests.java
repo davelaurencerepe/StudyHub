@@ -253,30 +253,52 @@ class StudyhubServiceTests {
     }
 
     @Test
-    void commentDeleteAllowsAuthorAndTeacherButBlocksOtherStudents() {
-        User author = makeUser(1L, Role.STUDENT);
+    void commentRepliesThreadCleanlyAndDeleteCascadesToReplies() {
+        User student = makeUser(1L, Role.STUDENT);
         User otherStudent = makeUser(2L, Role.STUDENT);
         User teacher = makeUser(3L, Role.TEACHER);
 
         Announcement ann = new Announcement();
         ann.setId(100L);
 
-        Comment comment = new Comment();
-        comment.setId(50L);
-        comment.setAuthor(author);
-        comment.setAnnouncement(ann);
-        comment.setText("Question");
+        Comment parent = new Comment();
+        parent.setId(50L);
+        parent.setAuthor(student);
+        parent.setAnnouncement(ann);
+        parent.setText("Question");
 
-        when(commentRepository.findById(50L)).thenReturn(Optional.of(comment));
+        Comment reply = new Comment();
+        reply.setId(51L);
+        reply.setAuthor(teacher);
+        reply.setAnnouncement(ann);
+        reply.setParentComment(parent);
+        reply.setText("Answer");
+
+        when(announcementService.findById(100L)).thenReturn(ann);
+        when(commentRepository.findById(50L)).thenReturn(Optional.of(parent));
+        when(commentRepository.save(any(Comment.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(commentRepository.findByAnnouncementInOrderByCreatedAtAsc(List.of(ann)))
+                .thenReturn(List.of(parent, reply));
+        when(commentRepository.findByAnnouncementOrderByCreatedAtAsc(ann))
+                .thenReturn(List.of(parent, reply));
 
         CommentService service = new CommentService(commentRepository, announcementService);
 
-        assertThrows(AccessDeniedException.class, () -> service.delete(50L, otherStudent));
-        verify(commentRepository, never()).delete(any());
+        Comment savedReply = service.add(100L, "  Here is the answer  ", teacher, 50L);
+        assertEquals(parent, savedReply.getParentComment());
+        assertEquals("Here is the answer", savedReply.getText());
 
-        service.delete(50L, author);
-        service.delete(50L, teacher);
-        verify(commentRepository, times(2)).delete(comment);
+        Map<Long, List<CommentService.CommentThread>> threads =
+                service.findThreadsByAnnouncements(List.of(ann));
+        assertEquals(1, threads.get(100L).size());
+        assertEquals(1, threads.get(100L).get(0).replies().size());
+        assertEquals("Answer", threads.get(100L).get(0).replies().get(0).comment().getText());
+
+        assertThrows(AccessDeniedException.class, () -> service.delete(50L, otherStudent));
+        verify(commentRepository, never()).deleteAll(any());
+
+        service.delete(50L, student);
+        verify(commentRepository).deleteAll(List.of(reply, parent));
     }
 
     @Test

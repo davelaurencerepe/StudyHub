@@ -23,6 +23,10 @@ public class Comment {
     @JoinColumn(name = "author_id")
     private User author;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_comment_id")
+    private Comment parentComment;
+
     public Comment() {}
 
     public Long getId() { return id; }
@@ -35,4 +39,6 @@ public class Comment {
     public void setAnnouncement(Announcement announcement) { this.announcement = announcement; }
     public User getAuthor() { return author; }
     public void setAuthor(User author) { this.author = author; }
+    public Comment getParentComment() { return parentComment; }
+    public void setParentComment(Comment parentComment) { this.parentComment = parentComment; }
 }

@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -335,6 +336,14 @@ class SecurityAndControllerTests {
         c.setText("Thanks!");
         c.setCreatedAt(LocalDateTime.now());
 
+        Comment reply = new Comment();
+        reply.setId(6L);
+        reply.setAuthor(teacher);
+        reply.setAnnouncement(ann);
+        reply.setParentComment(c);
+        reply.setText("You are welcome!");
+        reply.setCreatedAt(LocalDateTime.now());
+
         Assignment asgn = new Assignment();
         asgn.setId(20L);
         asgn.setTitle("Essay 1");
@@ -377,7 +386,10 @@ class SecurityAndControllerTests {
         when(announcementService.findLatestForClasses(List.of(sc), 3)).thenReturn(List.of(ann));
         when(announcementService.findByClasses(List.of(sc))).thenReturn(List.of(ann));
         when(announcementService.searchForClasses(List.of(sc), null)).thenReturn(List.of(ann));
-        when(commentService.findGroupedByAnnouncements(List.of(ann))).thenReturn(Map.of(10L, List.of(c)));
+        when(announcementService.findById(10L)).thenReturn(ann);
+        when(commentService.findThreadsByAnnouncements(List.of(ann))).thenReturn(Map.of(
+                10L, List.of(new CommentService.CommentThread(
+                        c, List.of(new CommentService.CommentThread(reply, List.of()))))));
 
         when(materialService.findLatestForClasses(List.of(sc), 3)).thenReturn(List.of(mat));
         when(materialService.findByClasses(List.of(sc))).thenReturn(List.of(mat));
@@ -397,9 +409,26 @@ class SecurityAndControllerTests {
         when(quizService.getTeacherReport(quiz, List.of(student)))
                 .thenReturn(new QuizService.TeacherQuizReport(1, 5, 0, 1, 0.0, 0, List.of()));
 
+        when(commentService.findAncestorIds(5L)).thenReturn(Set.of(5L));
+
         mockMvc.perform(get("/dashboard").with(user("student@studyhub.com").roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(view().name("dashboard"))
                 .andExpect(content().string(containsString("December 11, 2026")));
+        mockMvc.perform(get("/announcements").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(view().name("announcements-list"))
+                .andExpect(content().string(containsString("reply-form-5")))
+                .andExpect(content().string(containsString("View 1 reply")))
+                .andExpect(content().string(containsString("replies-5")))
+                .andExpect(content().string(containsString("You are welcome!")));
+        mockMvc.perform(post("/announcements/10/comments")
+                        .with(user("teacher@studyhub.com").roles("TEACHER"))
+                        .with(csrf())
+                        .param("parentCommentId", "5")
+                        .param("text", "Glad to help"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/announcements#comment-5"))
+                .andExpect(flash().attributeExists("expandedCommentIds"));
+        verify(commentService).add(10L, "Glad to help", teacher, 5L);
         mockMvc.perform(get("/assignments").with(user("student@studyhub.com").roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(view().name("assignments-list"))
                 .andExpect(content().string(containsString("Past Due")))

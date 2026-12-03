@@ -228,6 +228,7 @@ public class StudyClassService {
 
         List<Announcement> announcements = announcementRepository.findByStudyClassInOrderByPinnedDescPostedAtDesc(single);
         if (!announcements.isEmpty()) {
+            commentRepository.clearParentLinksByAnnouncementIn(announcements);
             commentRepository.deleteByAnnouncementIn(announcements);
             announcementRepository.deleteAll(announcements);
         }
