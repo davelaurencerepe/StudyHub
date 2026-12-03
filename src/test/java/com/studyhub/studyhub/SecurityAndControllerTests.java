@@ -445,6 +445,89 @@ class SecurityAndControllerTests {
                 .andExpect(content().string(containsString("December 11, 2026")));
     }
 
+    @Test
+    void timedQuizPersistsLimitStartsTimerAndSubmitsPartialAnswers() throws Exception {
+        User teacher = makeUser(1L, "teacher@studyhub.com", Role.TEACHER);
+        User student = makeUser(2L, "student@studyhub.com", Role.STUDENT);
+        StudyClass sc = makeClass(100L, teacher, "K4M9P2");
+
+        Assignment quiz = new Assignment();
+        quiz.setId(50L);
+        quiz.setTitle("Timed Quiz");
+        quiz.setDueDate(LocalDate.of(2026, 12, 11));
+        quiz.setType(AssignmentType.QUIZ);
+        quiz.setTimeLimitMinutes(90);
+        quiz.setStudyClass(sc);
+
+        QuizQuestion q1 = new QuizQuestion();
+        q1.setId(99L);
+        q1.setAssignment(quiz);
+        q1.setQuestionOrder(1);
+        q1.setPrompt("What is 2 + 2?");
+        q1.setQuestionType(QuestionType.MULTIPLE_CHOICE);
+        q1.setOptionA("4");
+        q1.setOptionB("5");
+        q1.setCorrectAnswer("A");
+        q1.setPoints(5);
+
+        LocalDateTime startedAt = LocalDateTime.now().minusSeconds(30);
+
+        when(userService.getByEmail("teacher@studyhub.com")).thenReturn(teacher);
+        when(userService.getByEmail("student@studyhub.com")).thenReturn(student);
+        when(studyClassService.findClassesForUser(teacher)).thenReturn(List.of(sc));
+        when(studyClassService.findOwnedByTeacher(100L, teacher)).thenReturn(sc);
+        when(assignmentService.save(argThat(a -> a != null && Integer.valueOf(90).equals(a.getTimeLimitMinutes())), eq(teacher)))
+                .thenReturn(quiz);
+        when(assignmentService.findById(50L)).thenReturn(quiz);
+        when(quizService.getSubmission(quiz, student)).thenReturn(Optional.empty());
+        when(quizService.getQuestions(quiz)).thenReturn(List.of(q1));
+        when(taskStatusService.getQuizStartedAt(student, quiz)).thenReturn(Optional.empty(), Optional.of(startedAt));
+        when(taskStatusService.startOrGetQuizStart(student, quiz)).thenReturn(startedAt);
+
+        mockMvc.perform(post("/assignments/quiz/new")
+                        .with(user("teacher@studyhub.com").roles("TEACHER"))
+                        .with(csrf())
+                        .param("classId", "100")
+                        .param("title", "Timed Quiz")
+                        .param("dueDate", "2026-12-11")
+                        .param("timeLimitHours", "1")
+                        .param("timeLimitMinutes", "30")
+                        .param("prompts", "What is 2 + 2?")
+                        .param("questionTypes", "MULTIPLE_CHOICE")
+                        .param("optionAs", "4")
+                        .param("optionBs", "5")
+                        .param("correctAnswers", "A")
+                        .param("points", "5"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/50"));
+
+        mockMvc.perform(get("/assignments/50/quiz").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("quiz-take"))
+                .andExpect(content().string(containsString("Time Left:")))
+                .andExpect(content().string(containsString("1 hr 30 min")));
+
+        mockMvc.perform(post("/assignments/50/quiz/start")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.remainingSeconds").isNumber());
+
+        QuizSubmission sub = new QuizSubmission();
+        sub.setScore(0);
+        sub.setMaxScore(5);
+        when(quizService.submitQuiz(eq(quiz), eq(student), any(), eq(startedAt))).thenReturn(sub);
+
+        mockMvc.perform(post("/assignments/50/quiz/submit")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/50"));
+
+        verify(quizService).submitQuiz(eq(quiz), eq(student), any(), eq(startedAt));
+    }
+
     private User makeUser(Long id, String email, Role role) {
         User u = new User();
         u.setId(id);

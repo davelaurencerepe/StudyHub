@@ -81,6 +81,9 @@
                                            th:text="${v.assignment.title}"
                                            class="row-title">Assignment Title</a>
                                         <span th:if="${v.assignment.quiz}" class="badge badge-pinned">Quiz Form</span>
+                                        <span th:if="${v.assignment.quiz and v.assignment.hasTimeLimit()}"
+                                              th:text="${v.assignment.formattedTimeLimit}"
+                                              class="badge badge-pending tabular">15 min</span>
                                         <span th:if="${v.assignment.studyClass != null}"
                                               th:text="${v.assignment.studyClass.name}"
                                               class="badge badge-class">Class</span>

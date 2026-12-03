@@ -290,6 +290,8 @@ public class AssignmentController {
                          @RequestParam String title,
                          @RequestParam(required = false) String description,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
+                         @RequestParam(required = false) Integer timeLimitHours,
+                         @RequestParam(required = false) Integer timeLimitMinutes,
                          Principal principal,
                          Model model,
                          RedirectAttributes redirect) {
@@ -299,8 +301,17 @@ public class AssignmentController {
         List<StudyClass> classes = studyClassService.findClassesForUser(teacher);
 
         String error = validate(title, description, dueDate, classId);
+        Integer totalLimitMinutes = null;
+        if (error == null && a.isQuiz()) {
+            try {
+                totalLimitMinutes = Assignment.resolveTimeLimitMinutes(timeLimitHours, timeLimitMinutes);
+            } catch (IllegalArgumentException e) {
+                error = e.getMessage();
+            }
+        }
         if (error != null) {
-            return backToForm(title, description, dueDate, classId, classes,
+            return backToForm(title, description, dueDate, classId, a.isQuiz(),
+                    timeLimitHours, timeLimitMinutes, classes,
                     a.isQuiz() ? "Edit Quiz Details" : "Edit Assignment",
                     "/assignments/" + id + "/edit", error, model);
         }
@@ -310,6 +321,9 @@ public class AssignmentController {
         a.setDescription(normalizeDescription(description));
         a.setDueDate(dueDate);
         a.setStudyClass(sc);
+        if (a.isQuiz()) {
+            a.setTimeLimitMinutes(totalLimitMinutes);
+        }
         assignmentService.save(a, null);
 
         redirect.addFlashAttribute("message", "Assignment updated.");
@@ -349,14 +363,25 @@ public class AssignmentController {
     private String backToForm(String title, String description, LocalDate dueDate, Long classId,
                               List<StudyClass> classes, String formTitle,
                               String formAction, String error, Model model) {
+        return backToForm(title, description, dueDate, classId, false, null, null,
+                classes, formTitle, formAction, error, model);
+    }
+
+    private String backToForm(String title, String description, LocalDate dueDate, Long classId,
+                              boolean isQuiz, Integer timeLimitHours, Integer timeLimitMinutes,
+                              List<StudyClass> classes, String formTitle,
+                              String formAction, String error, Model model) {
         Assignment a = new Assignment();
         a.setTitle(title);
         a.setDescription(description);
         a.setDueDate(dueDate);
+        a.setType(isQuiz ? AssignmentType.QUIZ : AssignmentType.TASK);
         if (classId != null) {
             classes.stream().filter(c -> c.getId().equals(classId)).findFirst().ifPresent(a::setStudyClass);
         }
         model.addAttribute("assignment", a);
+        model.addAttribute("timeLimitHours", timeLimitHours);
+        model.addAttribute("timeLimitMinutes", timeLimitMinutes);
         model.addAttribute("classes", classes);
         model.addAttribute("formTitle", formTitle);
         model.addAttribute("formAction", formAction);

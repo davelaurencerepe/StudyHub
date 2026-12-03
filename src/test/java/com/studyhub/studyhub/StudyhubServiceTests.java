@@ -359,6 +359,87 @@ class StudyhubServiceTests {
                 TimeFormatUtil.formatRelative(LocalDateTime.of(2026, 11, 19, 16, 45), now));
     }
 
+    @Test
+    void quizStartTimestampPersistsOnceAndPartialTimeoutAnswersAreSaved(@TempDir Path tempDir) throws Exception {
+        FileStorageService storage = new FileStorageService(tempDir.toString());
+        TaskStatusService statusService = new TaskStatusService(taskStatusRepository, assignmentRepository, storage);
+
+        User student = makeUser(4L, Role.STUDENT);
+        Assignment quiz = new Assignment();
+        quiz.setId(77L);
+        quiz.setType(AssignmentType.QUIZ);
+        quiz.setTimeLimitMinutes(10);
+
+        when(taskStatusRepository.findByStudentAndAssignment(student, quiz)).thenReturn(Optional.empty());
+        when(taskStatusRepository.save(any(TaskStatus.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        LocalDateTime firstStart = statusService.startOrGetQuizStart(student, quiz);
+        assertNotNull(firstStart);
+
+        TaskStatus existing = new TaskStatus(student, quiz, false);
+        existing.setQuizStartedAt(firstStart);
+        when(taskStatusRepository.findByStudentAndAssignment(student, quiz)).thenReturn(Optional.of(existing));
+
+        assertEquals(firstStart, statusService.startOrGetQuizStart(student, quiz));
+        assertEquals(Optional.of(firstStart), statusService.getQuizStartedAt(student, quiz));
+
+        QuizService quizService = new QuizService(
+                quizQuestionRepository, quizSubmissionRepository, quizAnswerRepository,
+                quizIntegrityEventRepository, mockTaskStatusService);
+
+        QuizQuestion q1 = new QuizQuestion();
+        q1.setId(201L);
+        q1.setAssignment(quiz);
+        q1.setQuestionOrder(1);
+        q1.setPrompt("Answered question");
+        q1.setQuestionType(QuestionType.SHORT_ANSWER);
+        q1.setCorrectAnswer("Yes");
+        q1.setPoints(3);
+
+        QuizQuestion q2 = new QuizQuestion();
+        q2.setId(202L);
+        q2.setAssignment(quiz);
+        q2.setQuestionOrder(2);
+        q2.setPrompt("Unanswered on timeout");
+        q2.setQuestionType(QuestionType.SHORT_ANSWER);
+        q2.setCorrectAnswer("No");
+        q2.setPoints(3);
+
+        when(quizSubmissionRepository.findByAssignmentAndStudent(quiz, student)).thenReturn(Optional.empty());
+        when(quizQuestionRepository.findByAssignmentOrderByQuestionOrderAsc(quiz)).thenReturn(List.of(q1, q2));
+        when(quizIntegrityEventRepository.findByAssignmentAndStudentOrderByOccurredAtAsc(quiz, student))
+                .thenReturn(List.of());
+        when(quizSubmissionRepository.save(any(QuizSubmission.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        QuizSubmission partial = quizService.submitQuiz(quiz, student, Map.of(201L, "Yes"), firstStart);
+        assertEquals(3, partial.getScore());
+        assertEquals(6, partial.getMaxScore());
+        verify(mockTaskStatusService).markQuizDone(student, quiz);
+    }
+
+    @Test
+    void quizHoursAndMinutesResolveAndFormatCleanly() {
+        assertNull(Assignment.resolveTimeLimitMinutes(null, null));
+        assertEquals(90, Assignment.resolveTimeLimitMinutes(1, 30));
+        assertEquals(120, Assignment.resolveTimeLimitMinutes(2, null));
+        assertEquals(45, Assignment.resolveTimeLimitMinutes(null, 45));
+        assertThrows(IllegalArgumentException.class, () -> Assignment.resolveTimeLimitMinutes(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> Assignment.resolveTimeLimitMinutes(1, 60));
+        assertThrows(IllegalArgumentException.class, () -> Assignment.resolveTimeLimitMinutes(24, 1));
+
+        Assignment quiz = new Assignment();
+        quiz.setTimeLimitMinutes(90);
+        assertEquals(1, quiz.getTimeLimitHoursPart());
+        assertEquals(30, quiz.getTimeLimitMinutesPart());
+        assertEquals("1 hr 30 min", quiz.getFormattedTimeLimit());
+
+        quiz.setTimeLimitMinutes(120);
+        assertEquals("2 hrs", quiz.getFormattedTimeLimit());
+
+        quiz.setTimeLimitMinutes(45);
+        assertEquals("45 min", quiz.getFormattedTimeLimit());
+    }
+
     private User makeUser(Long id, Role role) {
         User u = new User();
         u.setId(id);

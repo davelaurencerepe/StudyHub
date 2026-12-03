@@ -40,11 +40,34 @@
                                class="form-control" placeholder="e.g. Midterm Quiz 1">
                     </div>
 
-                    <div class="form-group">
-                        <label for="dueDate">Due Date *</label>
-                        <input type="date" id="dueDate" name="dueDate"
-                               th:value="${dueDate != null ? #temporals.format(dueDate, 'yyyy-MM-dd') : ''}"
-                               required class="form-control">
+                    <div class="dashboard-grid" style="gap: 14px;">
+                        <div class="form-group">
+                            <label for="dueDate">Due Date *</label>
+                            <input type="date" id="dueDate" name="dueDate"
+                                   th:value="${dueDate != null ? #temporals.format(dueDate, 'yyyy-MM-dd') : ''}"
+                                   required class="form-control">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="timeLimitHours">Time Limit (optional)</label>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <div style="display: flex; align-items: center; gap: 6px;">
+                                    <input type="number" id="timeLimitHours" name="timeLimitHours"
+                                           th:value="${timeLimitHours}" min="0" max="24"
+                                           class="form-control" placeholder="0">
+                                    <span class="muted-text" style="font-size: 0.84rem; white-space: nowrap;">hr(s)</span>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 6px;">
+                                    <input type="number" id="timeLimitMinutes" name="timeLimitMinutes"
+                                           th:value="${timeLimitMinutes}" min="0" max="59"
+                                           class="form-control" placeholder="0">
+                                    <span class="muted-text" style="font-size: 0.84rem; white-space: nowrap;">min</span>
+                                </div>
+                            </div>
+                            <small class="muted-text" style="display: block; margin-top: 4px; font-size: 0.78rem;">
+                                Leave blank for no time limit. Auto-submits saved answers when time runs out.
+                            </small>
+                        </div>
                     </div>
 
                     <div class="form-group" style="margin-bottom: 0;">

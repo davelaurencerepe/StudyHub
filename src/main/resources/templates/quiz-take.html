@@ -19,6 +19,10 @@
             </span>
         </div>
         <div style="display: flex; align-items: center; gap: 10px;">
+            <span id="quiz-timer-badge"
+                  th:if="${remainingSeconds != null}"
+                  class="badge badge-class tabular"
+                  style="font-size: 0.85rem; padding: 4px 10px;">Time Left: --:--</span>
             <span id="proctor-badge" class="badge badge-done">Integrity Monitor Active</span>
             <button type="button" id="enter-fs-btn" class="btn btn-secondary btn-sm" style="display: none;">Return to Fullscreen</button>
             <a th:href="@{/assignments/{id}(id=${assignment.id})}" class="btn btn-secondary btn-sm" id="exit-quiz-link">Exit</a>
@@ -27,16 +31,24 @@
 
     <main class="quiz-runner-container">
         <!-- Pre-start Integrity & Fullscreen Gate -->
-        <div id="quiz-start-gate" class="card" style="padding: 28px;">
+        <div id="quiz-start-gate" class="card" style="padding: 28px;"
+             th:style="${alreadyStarted} ? 'display: none;' : 'padding: 28px;'">
             <h1 style="margin: 0 0 8px 0; font-size: 1.35rem;" th:text="${assignment.title}">Quiz Title</h1>
             <p th:if="${assignment.description != null}" th:text="${assignment.description}" class="muted-text" style="white-space: pre-wrap; margin: 0 0 16px 0;"></p>
 
             <div class="alert alert-warning" style="margin-bottom: 18px;">
                 <strong>Academic Integrity Notice:</strong> This quiz opens in fullscreen mode. Opening a new tab, switching windows or covering this form with other websites, exiting fullscreen, and trying to copy or paste text are automatically logged and visible to your teacher.
+                <span th:if="${assignment.hasTimeLimit()}" style="display: block; margin-top: 6px;">
+                    <strong>Timed Quiz:</strong> Once you start, you have
+                    <strong th:text="${assignment.formattedTimeLimit}">15 min</strong>. When time runs out, your quiz will automatically submit and save your answers.
+                </span>
             </div>
 
             <div class="muted-text tabular" style="font-size: 0.86rem; margin-bottom: 20px;">
                 <strong th:text="${#lists.size(questions)}">0</strong> question(s) &middot;
+                <span th:if="${assignment.hasTimeLimit()}">
+                    <strong th:text="${assignment.formattedTimeLimit}">15 min</strong> limit &middot;
+                </span>
                 Due <span th:text="${#temporals.format(assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</span>
             </div>
 
@@ -46,15 +58,15 @@
             </div>
         </div>
 
-        <!-- Live Integrity Warning Banner -->
+        <!-- Live Integrity / Timeout Banner -->
         <div id="integrity-warning" class="alert alert-error" style="display: none;"></div>
 
         <!-- Active Quiz Form -->
         <form id="quiz-take-form"
               th:action="@{/assignments/{id}/quiz/submit(id=${assignment.id})}"
               method="post"
-              style="display: none;">
-            <input type="hidden" name="startedAt" th:value="${startedAt}">
+              th:style="${alreadyStarted} ? 'display: block;' : 'display: none;'">
+            <input type="hidden" name="startedAt" id="started-at-input" th:value="${startedAt}">
 
             <div th:each="q, iter : ${questions}" class="quiz-question-card">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px;">
@@ -100,21 +112,87 @@
 
 <script th:inline="javascript">
 (function () {
+    const startUrl = /*[[@{/assignments/{id}/quiz/start(id=${assignment.id})}]]*/ "";
     const proctorUrl = /*[[@{/assignments/{id}/quiz/proctor(id=${assignment.id})}]]*/ "";
+    const alreadyStarted = /*[[${alreadyStarted}]]*/ false;
+    const initialRemaining = /*[[${remainingSeconds}]]*/ null;
+
     const csrfToken = document.querySelector('meta[name="_csrf"]').getAttribute("content");
     const csrfHeader = document.querySelector('meta[name="_csrf_header"]').getAttribute("content");
 
     const startGate = document.getElementById("quiz-start-gate");
     const startBtn = document.getElementById("start-quiz-btn");
     const quizForm = document.getElementById("quiz-take-form");
+    const startedAtInput = document.getElementById("started-at-input");
     const warningEl = document.getElementById("integrity-warning");
     const enterFsBtn = document.getElementById("enter-fs-btn");
     const proctorBadge = document.getElementById("proctor-badge");
+    const timerBadge = document.getElementById("quiz-timer-badge");
     const exitLink = document.getElementById("exit-quiz-link");
 
     let quizActive = false;
     let isSubmitting = false;
     let lastHideEventAt = 0;
+    let remaining = initialRemaining;
+    let timerInterval = null;
+
+    function formatTime(secs) {
+        const clamped = Math.max(0, Math.floor(secs));
+        const hrs = Math.floor(clamped / 3600);
+        const mins = Math.floor((clamped % 3600) / 60);
+        const rem = clamped % 60;
+        if (hrs > 0) {
+            return String(hrs).padStart(2, "0") + ":" + String(mins).padStart(2, "0") + ":" + String(rem).padStart(2, "0");
+        }
+        return String(mins).padStart(2, "0") + ":" + String(rem).padStart(2, "0");
+    }
+
+    function renderTimer() {
+        if (!timerBadge || remaining === null) return;
+        timerBadge.textContent = "Time Left: " + formatTime(remaining);
+        if (remaining <= 30) {
+            timerBadge.className = "badge badge-overdue tabular";
+        } else if (remaining <= 120) {
+            timerBadge.className = "badge badge-pending tabular";
+        } else {
+            timerBadge.className = "badge badge-class tabular";
+        }
+    }
+
+    function autoSubmitOnTimeout() {
+        if (isSubmitting) return;
+        isSubmitting = true;
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+        warningEl.textContent = "Time is up! Automatically submitting and saving your answers...";
+        warningEl.style.display = "block";
+        quizForm.style.pointerEvents = "none";
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(function () {});
+        }
+        // Native form.submit() bypasses HTML5 required constraints so partial answers are saved
+        quizForm.submit();
+    }
+
+    function startCountdown() {
+        if (remaining === null) return;
+        renderTimer();
+        if (remaining <= 0) {
+            autoSubmitOnTimeout();
+            return;
+        }
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(function () {
+            if (isSubmitting) return;
+            remaining -= 1;
+            renderTimer();
+            if (remaining <= 0) {
+                autoSubmitOnTimeout();
+            }
+        }, 1000);
+    }
 
     function showWarning(msg) {
         warningEl.textContent = msg;
@@ -143,12 +221,46 @@
         return Promise.resolve();
     }
 
+    function notifyQuizStart() {
+        if (!startUrl) return;
+        const headers = {};
+        headers[csrfHeader] = csrfToken;
+        fetch(startUrl, {
+            method: "POST",
+            headers: headers,
+            keepalive: true
+        })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+            if (!data) return;
+            if (data.startedAt && startedAtInput) {
+                startedAtInput.value = data.startedAt;
+            }
+            if (typeof data.remainingSeconds === "number") {
+                remaining = data.remainingSeconds;
+                startCountdown();
+            }
+        })
+        .catch(function () {});
+    }
+
+    if (alreadyStarted) {
+        quizActive = true;
+        exitLink.style.display = "none";
+        enterFsBtn.style.display = "inline-flex";
+        startCountdown();
+    } else if (remaining !== null) {
+        renderTimer();
+    }
+
     startBtn.addEventListener("click", function () {
         requestFullscreen().finally(function () {
             startGate.style.display = "none";
             quizForm.style.display = "block";
             exitLink.style.display = "none";
             quizActive = true;
+            notifyQuizStart();
+            startCountdown();
         });
     });
 
@@ -215,6 +327,10 @@
 
     quizForm.addEventListener("submit", function () {
         isSubmitting = true;
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
         if (document.fullscreenElement && document.exitFullscreen) {
             document.exitFullscreen().catch(function () {});
         }

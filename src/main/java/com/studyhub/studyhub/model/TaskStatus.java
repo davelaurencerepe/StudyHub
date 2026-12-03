@@ -33,6 +33,9 @@ public class TaskStatus {
 
     private LocalDateTime submittedAt;
 
+    @Column(name = "quiz_started_at")
+    private LocalDateTime quizStartedAt;
+
     private String originalFileName;
     private String storedFileName;
     private String contentType;
@@ -59,6 +62,8 @@ public class TaskStatus {
     public void setDone(boolean done) { this.done = done; }
     public LocalDateTime getSubmittedAt() { return submittedAt; }
     public void setSubmittedAt(LocalDateTime submittedAt) { this.submittedAt = submittedAt; }
+    public LocalDateTime getQuizStartedAt() { return quizStartedAt; }
+    public void setQuizStartedAt(LocalDateTime quizStartedAt) { this.quizStartedAt = quizStartedAt; }
     public String getOriginalFileName() { return originalFileName; }
     public void setOriginalFileName(String originalFileName) { this.originalFileName = originalFileName; }
     public String getStoredFileName() { return storedFileName; }

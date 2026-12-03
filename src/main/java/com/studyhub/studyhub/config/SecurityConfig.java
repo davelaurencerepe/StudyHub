@@ -34,7 +34,8 @@ public class SecurityConfig {
                     "/classes/join", "/classes/*/leave",
                     "/tasks/*/toggle",
                     "/assignments/*/submit", "/assignments/*/unsubmit",
-                    "/assignments/*/quiz", "/assignments/*/quiz/proctor", "/assignments/*/quiz/submit"
+                    "/assignments/*/quiz", "/assignments/*/quiz/start",
+                    "/assignments/*/quiz/proctor", "/assignments/*/quiz/submit"
                 ).hasRole("STUDENT")
                 .anyRequest().authenticated()
             )

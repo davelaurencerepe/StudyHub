@@ -134,10 +134,17 @@
                 <div th:if="${quizSubmission == null}">
                     <div class="card-header">
                         <h2>Quiz Form</h2>
-                        <span class="badge badge-pending" th:text="${#lists.size(questions) + ' questions'}">0 questions</span>
+                        <div style="display: flex; gap: 6px; align-items: center;">
+                            <span th:if="${assignment.hasTimeLimit()}" class="badge badge-overdue tabular"
+                                  th:text="${assignment.formattedTimeLimit + ' limit'}">15 min limit</span>
+                            <span class="badge badge-pending" th:text="${#lists.size(questions) + ' questions'}">0 questions</span>
+                        </div>
                     </div>
                     <p class="muted-text" style="margin: 0 0 14px 0;">
                         This quiz opens in fullscreen mode. Opening new tabs, switching to or covering this page with other websites, and copy/paste attempts are recorded and visible to your teacher.
+                        <span th:if="${assignment.hasTimeLimit()}">
+                            You have <strong th:text="${assignment.formattedTimeLimit}">15 min</strong> once started; answers are automatically submitted when time runs out.
+                        </span>
                     </p>
                     <a th:href="@{/assignments/{id}/quiz(id=${assignment.id})}" class="btn btn-primary">Open Fullscreen Quiz</a>
                 </div>

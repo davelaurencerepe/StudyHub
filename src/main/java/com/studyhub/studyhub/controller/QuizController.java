@@ -1,12 +1,14 @@
 package com.studyhub.studyhub.controller;
 
 import java.security.Principal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +34,7 @@ import com.studyhub.studyhub.model.User;
 import com.studyhub.studyhub.service.AssignmentService;
 import com.studyhub.studyhub.service.QuizService;
 import com.studyhub.studyhub.service.StudyClassService;
+import com.studyhub.studyhub.service.TaskStatusService;
 import com.studyhub.studyhub.service.UserService;
 
 @Controller
@@ -43,15 +46,18 @@ public class QuizController {
     private final AssignmentService assignmentService;
     private final QuizService quizService;
     private final StudyClassService studyClassService;
+    private final TaskStatusService taskStatusService;
     private final UserService userService;
 
     public QuizController(AssignmentService assignmentService,
                           QuizService quizService,
                           StudyClassService studyClassService,
+                          TaskStatusService taskStatusService,
                           UserService userService) {
         this.assignmentService = assignmentService;
         this.quizService = quizService;
         this.studyClassService = studyClassService;
+        this.taskStatusService = taskStatusService;
         this.userService = userService;
     }
 
@@ -75,6 +81,8 @@ public class QuizController {
                              @RequestParam String title,
                              @RequestParam(required = false) String description,
                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
+                             @RequestParam(required = false) Integer timeLimitHours,
+                             @RequestParam(required = false) Integer timeLimitMinutes,
                              @RequestParam(name = "prompts", required = false) List<String> prompts,
                              @RequestParam(name = "questionTypes", required = false) List<String> questionTypes,
                              @RequestParam(name = "optionAs", required = false) List<String> optionAs,
@@ -93,18 +101,26 @@ public class QuizController {
         }
 
         if (classId == null || title.isBlank() || dueDate == null) {
-            return backToQuizForm(classId, title, description, dueDate, classes,
+            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
                     "Class, title, and due date are required.", model);
         }
         if (title.trim().length() > 255) {
-            return backToQuizForm(classId, title, description, dueDate, classes,
+            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
                     "Title must be 255 characters or fewer.", model);
+        }
+
+        Integer totalLimitMinutes;
+        try {
+            totalLimitMinutes = Assignment.resolveTimeLimitMinutes(timeLimitHours, timeLimitMinutes);
+        } catch (IllegalArgumentException e) {
+            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
+                    e.getMessage(), model);
         }
 
         List<QuizService.QuestionInput> inputs = parseQuestions(
                 prompts, questionTypes, optionAs, optionBs, optionCs, optionDs, correctAnswers, points);
         if (inputs.isEmpty()) {
-            return backToQuizForm(classId, title, description, dueDate, classes,
+            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
                     "Please add at least one question to the quiz.", model);
         }
 
@@ -115,6 +131,7 @@ public class QuizController {
         quiz.setDescription(description == null || description.isBlank() ? null : description.trim());
         quiz.setDueDate(dueDate);
         quiz.setType(AssignmentType.QUIZ);
+        quiz.setTimeLimitMinutes(totalLimitMinutes);
         quiz.setStudyClass(sc);
 
         try {
@@ -126,7 +143,8 @@ public class QuizController {
             if (quiz.getId() != null) {
                 assignmentService.delete(quiz.getId());
             }
-            return backToQuizForm(classId, title, description, dueDate, classes, e.getMessage(), model);
+            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
+                    e.getMessage(), model);
         }
     }
 
@@ -145,10 +163,50 @@ public class QuizController {
         }
 
         List<QuizQuestion> questions = quizService.getQuestions(assignment);
+        Optional<LocalDateTime> existingStart = taskStatusService.getQuizStartedAt(student, assignment);
+        boolean alreadyStarted = existingStart.isPresent();
+        LocalDateTime startedAt = existingStart.orElseGet(LocalDateTime::now);
+
+        Long remainingSeconds = null;
+        if (assignment.hasTimeLimit()) {
+            long totalSeconds = assignment.getTimeLimitMinutes() * 60L;
+            if (alreadyStarted) {
+                long elapsed = Math.max(0L, Duration.between(startedAt, LocalDateTime.now()).getSeconds());
+                remainingSeconds = Math.max(0L, totalSeconds - elapsed);
+            } else {
+                remainingSeconds = totalSeconds;
+            }
+        }
+
         model.addAttribute("assignment", assignment);
         model.addAttribute("questions", questions);
-        model.addAttribute("startedAt", LocalDateTime.now().toString());
+        model.addAttribute("alreadyStarted", alreadyStarted);
+        model.addAttribute("startedAt", startedAt.toString());
+        model.addAttribute("remainingSeconds", remainingSeconds);
         return "quiz-take";
+    }
+
+    @PostMapping("/{id}/quiz/start")
+    @ResponseBody
+    public ResponseEntity<Map<String, Object>> startQuiz(@PathVariable Long id, Principal principal) {
+        User student = userService.getByEmail(principal.getName());
+        Assignment assignment = assignmentService.findById(id);
+        studyClassService.verifyAccess(assignment.getStudyClass(), student);
+
+        if (!assignment.isQuiz()) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false));
+        }
+
+        LocalDateTime start = taskStatusService.startOrGetQuizStart(student, assignment);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("ok", true);
+        body.put("startedAt", start.toString());
+        if (assignment.hasTimeLimit()) {
+            long totalSeconds = assignment.getTimeLimitMinutes() * 60L;
+            long elapsed = Math.max(0L, Duration.between(start, LocalDateTime.now()).getSeconds());
+            body.put("remainingSeconds", Math.max(0L, totalSeconds - elapsed));
+        }
+        return ResponseEntity.ok(body);
     }
 
     @PostMapping("/{id}/quiz/proctor")
@@ -201,8 +259,8 @@ public class QuizController {
             }
         }
 
-        LocalDateTime start = null;
-        if (startedAt != null && !startedAt.isBlank()) {
+        LocalDateTime start = taskStatusService.getQuizStartedAt(student, assignment).orElse(null);
+        if (start == null && startedAt != null && !startedAt.isBlank()) {
             try {
                 start = LocalDateTime.parse(startedAt);
             } catch (Exception ignored) {
@@ -263,12 +321,15 @@ public class QuizController {
     }
 
     private String backToQuizForm(Long classId, String title, String description, LocalDate dueDate,
+                                  Integer timeLimitHours, Integer timeLimitMinutes,
                                   List<StudyClass> classes, String error, Model model) {
         model.addAttribute("classes", classes);
         model.addAttribute("selectedClassId", classId);
         model.addAttribute("title", title);
         model.addAttribute("description", description);
         model.addAttribute("dueDate", dueDate);
+        model.addAttribute("timeLimitHours", timeLimitHours);
+        model.addAttribute("timeLimitMinutes", timeLimitMinutes);
         model.addAttribute("error", error);
         return "quiz-form";
     }

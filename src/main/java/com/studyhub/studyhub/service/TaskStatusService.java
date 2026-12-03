@@ -91,6 +91,23 @@ public class TaskStatusService {
         taskStatusRepository.save(status);
     }
 
+    @Transactional
+    public LocalDateTime startOrGetQuizStart(User student, Assignment assignment) {
+        TaskStatus status = taskStatusRepository
+                .findByStudentAndAssignment(student, assignment)
+                .orElseGet(() -> new TaskStatus(student, assignment, false));
+        if (status.getQuizStartedAt() == null) {
+            status.setQuizStartedAt(LocalDateTime.now());
+            taskStatusRepository.save(status);
+        }
+        return status.getQuizStartedAt();
+    }
+
+    public Optional<LocalDateTime> getQuizStartedAt(User student, Assignment assignment) {
+        return taskStatusRepository.findByStudentAndAssignment(student, assignment)
+                .map(TaskStatus::getQuizStartedAt);
+    }
+
     public Optional<TaskStatus> findByStudentAndAssignment(User student, Assignment assignment) {
         return taskStatusRepository.findByStudentAndAssignment(student, assignment);
     }
