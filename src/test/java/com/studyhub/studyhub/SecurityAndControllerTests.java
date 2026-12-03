@@ -416,6 +416,7 @@ class SecurityAndControllerTests {
                 .andExpect(content().string(containsString("December 11, 2026")));
         mockMvc.perform(get("/announcements").with(user("student@studyhub.com").roles("STUDENT")))
                 .andExpect(status().isOk()).andExpect(view().name("announcements-list"))
+                .andExpect(content().string(containsString("Today at ")))
                 .andExpect(content().string(containsString("reply-form-5")))
                 .andExpect(content().string(containsString("View 1 reply")))
                 .andExpect(content().string(containsString("replies-5")))

@@ -55,6 +55,7 @@ import com.studyhub.studyhub.service.QuizService;
 import com.studyhub.studyhub.service.StudyClassService;
 import com.studyhub.studyhub.service.TaskStatusService;
 import com.studyhub.studyhub.service.UserService;
+import com.studyhub.studyhub.util.TimeFormatUtil;
 
 @ExtendWith(MockitoExtension.class)
 class StudyhubServiceTests {
@@ -340,6 +341,22 @@ class StudyhubServiceTests {
 
         userService.changePassword(user, "secret123", "newpass123");
         assertTrue(encoder.matches("newpass123", user.getPassword()));
+    }
+
+    @Test
+    void timeFormatUtilFormatsRelativeWordsWith12HourClock() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 3, 21, 50);
+
+        assertEquals("Today at 9:15 PM",
+                TimeFormatUtil.formatRelative(LocalDateTime.of(2026, 12, 3, 21, 15), now));
+        assertEquals("Yesterday at 8:05 AM",
+                TimeFormatUtil.formatRelative(LocalDateTime.of(2026, 12, 2, 8, 5), now));
+        assertEquals("3 days ago at 2:30 PM",
+                TimeFormatUtil.formatRelative(LocalDateTime.of(2026, 11, 30, 14, 30), now));
+        assertEquals("A week ago at 11:00 AM",
+                TimeFormatUtil.formatRelative(LocalDateTime.of(2026, 11, 26, 11, 0), now));
+        assertEquals("2 weeks ago at 4:45 PM",
+                TimeFormatUtil.formatRelative(LocalDateTime.of(2026, 11, 19, 16, 45), now));
     }
 
     private User makeUser(Long id, Role role) {

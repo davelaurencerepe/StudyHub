@@ -2,6 +2,8 @@ package com.studyhub.studyhub.model;
 
 import java.time.LocalDateTime;
 
+import com.studyhub.studyhub.util.TimeFormatUtil;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -52,4 +54,12 @@ public class Announcement {
     public void setAuthor(User author) { this.author = author; }
     public StudyClass getStudyClass() { return studyClass; }
     public void setStudyClass(StudyClass studyClass) { this.studyClass = studyClass; }
+
+    public String getFormattedPostedAt() {
+        return TimeFormatUtil.formatRelative(postedAt);
+    }
+
+    public String getExactPostedAt() {
+        return TimeFormatUtil.formatExact(postedAt);
+    }
 }

@@ -52,7 +52,7 @@
                         </div>
                         <p class="muted-text tabular" style="font-size: 0.82rem; margin: 4px 0 0 0;">
                             Posted by <strong th:text="${a.author != null ? a.author.name : 'Unknown'}">Author</strong>
-                            &middot; <span th:text="${#temporals.format(a.postedAt, 'MMMM d, yyyy HH:mm')}">Date</span>
+                            &middot; <span th:text="${a.formattedPostedAt}" th:title="${a.exactPostedAt}">Date</span>
                         </p>
                     </div>
                     <div sec:authorize="hasRole('TEACHER')" style="display: flex; gap: 6px; flex-shrink: 0;">
@@ -121,7 +121,7 @@
         </div>
 
         <div class="comment-meta">
-            <span class="comment-date" th:text="${#temporals.format(c.createdAt, 'MMM d, yyyy HH:mm')}">Date</span>
+            <span class="comment-date" th:text="${c.formattedCreatedAt}" th:title="${c.exactCreatedAt}">Date</span>
             <button type="button"
                     class="comment-meta-btn comment-reply-btn reply-trigger"
                     th:attr="data-reply-target=${'reply-form-' + c.id}">Reply</button>

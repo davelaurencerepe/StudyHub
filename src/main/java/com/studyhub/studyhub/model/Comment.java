@@ -3,6 +3,8 @@ package com.studyhub.studyhub.model;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
+import com.studyhub.studyhub.util.TimeFormatUtil;
+
 @Entity
 public class Comment {
 
@@ -41,4 +43,12 @@ public class Comment {
     public void setAuthor(User author) { this.author = author; }
     public Comment getParentComment() { return parentComment; }
     public void setParentComment(Comment parentComment) { this.parentComment = parentComment; }
+
+    public String getFormattedCreatedAt() {
+        return TimeFormatUtil.formatRelative(createdAt);
+    }
+
+    public String getExactCreatedAt() {
+        return TimeFormatUtil.formatExact(createdAt);
+    }
 }
