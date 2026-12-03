@@ -29,9 +29,40 @@
                         <input type="text" id="title" name="title" th:value="${assignment != null ? assignment.title : ''}" required maxlength="255" class="form-control" placeholder="Assignment title">
                     </div>
 
+                    <div class="dashboard-grid" style="gap: 14px;">
+                        <div class="form-group">
+                            <label for="dueDate">Due Date *</label>
+                            <input type="date" id="dueDate" name="dueDate"
+                                   th:value="${assignment != null and assignment.dueDate != null ? #temporals.format(assignment.dueDate, 'yyyy-MM-dd') : ''}"
+                                   required class="form-control">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="dueTime">Due Time (optional)</label>
+                            <input type="time" id="dueTime" name="dueTime"
+                                   th:value="${dueTime != null ? #temporals.format(dueTime, 'HH:mm') : (assignment != null and assignment.dueTime != null ? #temporals.format(assignment.dueTime, 'HH:mm') : '')}"
+                                   class="form-control">
+                        </div>
+                    </div>
+
                     <div class="form-group">
-                        <label for="dueDate">Due Date *</label>
-                        <input type="date" id="dueDate" name="dueDate" th:value="${assignment != null and assignment.dueDate != null ? #temporals.format(assignment.dueDate, 'yyyy-MM-dd') : ''}" required class="form-control">
+                        <div class="dashboard-grid" style="gap: 14px;">
+                            <div>
+                                <label for="closeDate">Closing Date (optional)</label>
+                                <input type="date" id="closeDate" name="closeDate"
+                                       th:value="${closeDate != null ? #temporals.format(closeDate, 'yyyy-MM-dd') : (assignment != null and assignment.closeDate != null ? #temporals.format(assignment.closeDate, 'yyyy-MM-dd') : '')}"
+                                       class="form-control">
+                            </div>
+                            <div>
+                                <label for="closeTime">Closing Time (optional)</label>
+                                <input type="time" id="closeTime" name="closeTime"
+                                       th:value="${closeTime != null ? #temporals.format(closeTime, 'HH:mm') : (assignment != null and assignment.closeTime != null ? #temporals.format(assignment.closeTime, 'HH:mm') : '')}"
+                                       class="form-control">
+                            </div>
+                        </div>
+                        <small class="muted-text" style="display: block; margin-top: 4px; font-size: 0.78rem;">
+                            Optional. Students cannot submit after the closing date/time. Clear both to keep submissions open.
+                        </small>
                     </div>
 
                     <div th:if="${assignment != null and assignment.quiz}" class="form-group">

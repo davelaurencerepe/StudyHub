@@ -1,6 +1,10 @@
 package com.studyhub.studyhub.model;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,6 +33,12 @@ public class Assignment {
     @Column(nullable = false)
     private LocalDate dueDate;
 
+    @Column(name = "due_time")
+    private LocalTime dueTime;
+
+    @Column(name = "close_at")
+    private LocalDateTime closeAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "assignment_type", length = 20)
     private AssignmentType type = AssignmentType.TASK;
@@ -54,6 +64,75 @@ public class Assignment {
     public void setDescription(String description) { this.description = description; }
     public LocalDate getDueDate() { return dueDate; }
     public void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
+    public LocalTime getDueTime() { return dueTime; }
+    public void setDueTime(LocalTime dueTime) { this.dueTime = dueTime; }
+    public boolean hasDueTime() { return dueTime != null; }
+    public LocalDateTime getCloseAt() { return closeAt; }
+    public void setCloseAt(LocalDateTime closeAt) { this.closeAt = closeAt; }
+    public boolean hasCloseAt() { return closeAt != null; }
+    public LocalDate getCloseDate() { return closeAt != null ? closeAt.toLocalDate() : null; }
+    public LocalTime getCloseTime() { return closeAt != null ? closeAt.toLocalTime() : null; }
+
+    public LocalDateTime getEffectiveDueDateTime() {
+        if (dueDate == null) {
+            return null;
+        }
+        return dueTime != null ? LocalDateTime.of(dueDate, dueTime) : LocalDateTime.of(dueDate, LocalTime.MAX);
+    }
+
+    public boolean isPastDue() {
+        LocalDateTime effectiveDue = getEffectiveDueDateTime();
+        return effectiveDue != null && LocalDateTime.now().isAfter(effectiveDue);
+    }
+
+    public boolean isClosed() {
+        return closeAt != null && !LocalDateTime.now().isBefore(closeAt);
+    }
+
+    public String getFormattedDueTime() {
+        if (dueTime == null) {
+            return "";
+        }
+        return dueTime.format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH));
+    }
+
+    public String getFormattedDueDeadline() {
+        if (dueDate == null) {
+            return "";
+        }
+        String datePart = dueDate.format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH));
+        return dueTime != null ? datePart + " at " + getFormattedDueTime() : datePart;
+    }
+
+    public String getFormattedCloseAt() {
+        if (closeAt == null) {
+            return "";
+        }
+        return closeAt.format(DateTimeFormatter.ofPattern("MMMM d, yyyy 'at' h:mm a", Locale.ENGLISH));
+    }
+
+    /** Resolves optional closing date/time inputs relative to the assignment due date/time, or null if both are blank. */
+    public static LocalDateTime resolveCloseAt(LocalDate dueDate,
+                                             LocalTime dueTime,
+                                             LocalDate closeDate,
+                                             LocalTime closeTime) {
+        if (closeDate == null && closeTime == null) {
+            return null;
+        }
+        if (dueDate == null) {
+            throw new IllegalArgumentException("Please choose a due date before setting a closing time.");
+        }
+        if (closeDate != null && closeDate.isBefore(dueDate)) {
+            throw new IllegalArgumentException("Closing date cannot be earlier than the due date.");
+        }
+        LocalDate effectiveDate = closeDate != null ? closeDate : dueDate;
+        LocalTime effectiveTime = closeTime != null ? closeTime : LocalTime.of(23, 59);
+        LocalDateTime resolved = LocalDateTime.of(effectiveDate, effectiveTime);
+        if (dueTime != null && resolved.isBefore(LocalDateTime.of(dueDate, dueTime))) {
+            throw new IllegalArgumentException("Closing date and time cannot be earlier than the due deadline.");
+        }
+        return resolved;
+    }
     public AssignmentType getType() { return type == null ? AssignmentType.TASK : type; }
     public void setType(AssignmentType type) { this.type = type == null ? AssignmentType.TASK : type; }
     public boolean isQuiz() { return getType() == AssignmentType.QUIZ; }

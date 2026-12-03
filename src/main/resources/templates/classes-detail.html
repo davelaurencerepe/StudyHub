@@ -56,7 +56,7 @@
                         <div th:each="v : ${assignments}" class="list-row">
                             <a th:href="@{/assignments/{id}(id=${v.assignment.id})}"
                                th:text="${v.assignment.title}" class="row-title">Assignment</a>
-                            <small class="muted-text tabular" th:text="${#temporals.format(v.assignment.dueDate, 'MMMM d, yyyy')}">December 10, 2026</small>
+                            <small class="muted-text tabular" th:text="${v.assignment.formattedDueDeadline}">December 10, 2026</small>
                         </div>
                     </div>
                 </div>

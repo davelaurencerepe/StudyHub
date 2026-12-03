@@ -38,6 +38,9 @@ public class TaskStatusService {
         if (assignment.getType() != AssignmentType.TASK) {
             throw new IllegalArgumentException("Quizzes must be completed through the quiz form.");
         }
+        if (assignment.isClosed()) {
+            throw new IllegalArgumentException("Submissions are closed for this assignment.");
+        }
         String storedName = fileStorageService.storeSubmission(file);
 
         TaskStatus status = taskStatusRepository
@@ -63,6 +66,9 @@ public class TaskStatusService {
     public void unsubmit(User student, Assignment assignment) {
         if (assignment.getType() != AssignmentType.TASK) {
             throw new IllegalArgumentException("Submitted quizzes cannot be unsubmitted.");
+        }
+        if (assignment.isClosed()) {
+            throw new IllegalArgumentException("Submissions are closed for this assignment.");
         }
         TaskStatus status = taskStatusRepository
                 .findByStudentAndAssignment(student, assignment)

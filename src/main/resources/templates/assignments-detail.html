@@ -35,17 +35,23 @@
             <div class="card">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
                     <span class="muted-text tabular" style="font-size: 0.875rem;">
-                        Due <strong th:text="${#temporals.format(assignment.dueDate, 'MMMM d, yyyy')}">December 10, 2026</strong>
+                        Due <strong th:text="${assignment.formattedDueDeadline}">December 10, 2026</strong>
+                        <span th:if="${assignment.hasCloseAt()}">
+                            &middot; <span th:text="${assignment.closed ? 'Closed ' : 'Closes '}">Closes </span>
+                            <strong th:text="${assignment.formattedCloseAt}">December 11, 2026 at 11:59 PM</strong>
+                        </span>
                         <span th:if="${assignment.createdBy != null}">
                             &middot; Posted by <strong th:text="${assignment.createdBy.name}">Teacher</strong>
                         </span>
                     </span>
-                    <div>
-                        <span th:if="${daysLeft < 0}" class="badge badge-overdue tabular">
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                        <span th:if="${assignment.closed}" class="badge badge-overdue">Closed</span>
+                        <span th:if="${!assignment.closed and assignment.pastDue and daysLeft < 0}" class="badge badge-overdue tabular">
                             Past Due (<span th:text="${-daysLeft}">1</span>d)
                         </span>
-                        <span th:if="${daysLeft == 0}" class="badge badge-pending">Due Today</span>
-                        <span th:if="${daysLeft > 0}" class="badge badge-pending tabular">
+                        <span th:if="${!assignment.closed and assignment.pastDue and daysLeft >= 0}" class="badge badge-overdue">Past Due</span>
+                        <span th:if="${!assignment.closed and !assignment.pastDue and daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                        <span th:if="${!assignment.closed and !assignment.pastDue and daysLeft > 0}" class="badge badge-pending tabular">
                             <span th:text="${daysLeft}">3</span> days left
                         </span>
                     </div>
@@ -62,8 +68,11 @@
             <div sec:authorize="hasRole('STUDENT')" th:if="${!assignment.quiz}" class="card">
                 <div class="card-header">
                     <h2>Your Submission</h2>
-                    <span th:if="${done}" class="badge badge-done">Submitted</span>
-                    <span th:unless="${done}" class="badge badge-pending">File Required</span>
+                    <div style="display: flex; gap: 6px; align-items: center;">
+                        <span th:if="${done}" class="badge badge-done">Submitted</span>
+                        <span th:if="${!done and assignment.closed}" class="badge badge-overdue">Closed</span>
+                        <span th:if="${!done and !assignment.closed}" class="badge badge-pending">File Required</span>
+                    </div>
                 </div>
 
                 <!-- Already submitted view -->
@@ -86,7 +95,8 @@
                                 <a th:if="${taskStatus.hasFile()}"
                                    th:href="@{/assignments/{id}/submission/{sid}/download(id=${assignment.id}, sid=${taskStatus.id})}"
                                    class="btn btn-secondary btn-sm">Download File</a>
-                                <form th:action="@{/assignments/{id}/unsubmit(id=${assignment.id})}" method="post"
+                                <form th:unless="${assignment.closed}"
+                                      th:action="@{/assignments/{id}/unsubmit(id=${assignment.id})}" method="post"
                                       onsubmit="return confirm('Undo submission and remove your uploaded file?');" style="margin: 0;">
                                     <button type="submit" class="btn btn-danger btn-sm">Unsubmit</button>
                                 </form>
@@ -94,7 +104,11 @@
                         </div>
                     </div>
 
-                    <form th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data" style="margin-top: 16px;">
+                    <div th:if="${assignment.closed}" class="alert alert-warning" style="margin-top: 14px; margin-bottom: 0;">
+                        Submissions closed on <strong th:text="${assignment.formattedCloseAt}">Close date</strong>. You can no longer replace or unsubmit your file.
+                    </div>
+
+                    <form th:unless="${assignment.closed}" th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data" style="margin-top: 16px;">
                         <div class="form-group">
                             <label for="replaceFile">Replace submitted file</label>
                             <input type="file" id="replaceFile" name="file" required
@@ -109,23 +123,28 @@
                     </form>
                 </div>
 
-                <!-- Not submitted yet: file required -->
+                <!-- Not submitted yet: closed notice or file required -->
                 <div th:unless="${done}">
-                    <p class="muted-text" style="margin: 0 0 14px 0; font-size: 0.86rem;">
-                        Attach a file based on your teacher's instructions to submit this assignment (PDF, DOC, DOCX, TXT, ZIP, PNG, JPG — max 10 MB).
-                    </p>
-                    <form th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data">
-                        <div class="form-group">
-                            <label for="file">Submission File *</label>
-                            <input type="file" id="file" name="file" required
-                                   accept=".pdf,.doc,.docx,.txt,.zip,.png,.jpg,.jpeg" class="form-control">
-                        </div>
-                        <div class="form-group">
-                            <label for="note">Note to teacher (optional)</label>
-                            <input type="text" id="note" name="note" maxlength="500" class="form-control" placeholder="Add a short note about your submission...">
-                        </div>
-                        <button type="submit" class="btn btn-primary">Submit Assignment</button>
-                    </form>
+                    <div th:if="${assignment.closed}" class="alert alert-error" style="margin: 0;">
+                        This assignment closed on <strong th:text="${assignment.formattedCloseAt}">Close date</strong>. Submissions are no longer accepted.
+                    </div>
+                    <div th:unless="${assignment.closed}">
+                        <p class="muted-text" style="margin: 0 0 14px 0; font-size: 0.86rem;">
+                            Attach a file based on your teacher's instructions to submit this assignment (PDF, DOC, DOCX, TXT, ZIP, PNG, JPG — max 10 MB).
+                        </p>
+                        <form th:action="@{/assignments/{id}/submit(id=${assignment.id})}" method="post" enctype="multipart/form-data">
+                            <div class="form-group">
+                                <label for="file">Submission File *</label>
+                                <input type="file" id="file" name="file" required
+                                       accept=".pdf,.doc,.docx,.txt,.zip,.png,.jpg,.jpeg" class="form-control">
+                            </div>
+                            <div class="form-group">
+                                <label for="note">Note to teacher (optional)</label>
+                                <input type="text" id="note" name="note" maxlength="500" class="form-control" placeholder="Add a short note about your submission...">
+                            </div>
+                            <button type="submit" class="btn btn-primary">Submit Assignment</button>
+                        </form>
+                    </div>
                 </div>
             </div>
 
@@ -135,18 +154,24 @@
                     <div class="card-header">
                         <h2>Quiz Form</h2>
                         <div style="display: flex; gap: 6px; align-items: center;">
+                            <span th:if="${assignment.closed}" class="badge badge-overdue">Closed</span>
                             <span th:if="${assignment.hasTimeLimit()}" class="badge badge-overdue tabular"
                                   th:text="${assignment.formattedTimeLimit + ' limit'}">15 min limit</span>
                             <span class="badge badge-pending" th:text="${#lists.size(questions) + ' questions'}">0 questions</span>
                         </div>
                     </div>
-                    <p class="muted-text" style="margin: 0 0 14px 0;">
-                        This quiz opens in fullscreen mode. Opening new tabs, switching to or covering this page with other websites, and copy/paste attempts are recorded and visible to your teacher.
-                        <span th:if="${assignment.hasTimeLimit()}">
-                            You have <strong th:text="${assignment.formattedTimeLimit}">15 min</strong> once started; answers are automatically submitted when time runs out.
-                        </span>
-                    </p>
-                    <a th:href="@{/assignments/{id}/quiz(id=${assignment.id})}" class="btn btn-primary">Open Fullscreen Quiz</a>
+                    <div th:if="${assignment.closed}" class="alert alert-error" style="margin: 0;">
+                        This quiz closed on <strong th:text="${assignment.formattedCloseAt}">Close date</strong>. Submissions are no longer accepted.
+                    </div>
+                    <div th:unless="${assignment.closed}">
+                        <p class="muted-text" style="margin: 0 0 14px 0;">
+                            This quiz opens in fullscreen mode. Opening new tabs, switching to or covering this page with other websites, and copy/paste attempts are recorded and visible to your teacher.
+                            <span th:if="${assignment.hasTimeLimit()}">
+                                You have <strong th:text="${assignment.formattedTimeLimit}">15 min</strong> once started; answers are automatically submitted when time runs out.
+                            </span>
+                        </p>
+                        <a th:href="@{/assignments/{id}/quiz(id=${assignment.id})}" class="btn btn-primary">Open Fullscreen Quiz</a>
+                    </div>
                 </div>
 
                 <div th:if="${quizSubmission != null}">

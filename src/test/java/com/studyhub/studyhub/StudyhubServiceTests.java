@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -438,6 +439,38 @@ class StudyhubServiceTests {
 
         quiz.setTimeLimitMinutes(45);
         assertEquals("45 min", quiz.getFormattedTimeLimit());
+    }
+
+    @Test
+    void closeDateAndTimeResolveValidateAndBlockClosedSubmissions(@TempDir Path tempDir) throws Exception {
+        LocalDate dueDate = LocalDate.of(2026, 12, 11);
+        assertNull(Assignment.resolveCloseAt(dueDate, null, null, null));
+        assertEquals(LocalDateTime.of(2026, 12, 12, 23, 59),
+                Assignment.resolveCloseAt(dueDate, null, LocalDate.of(2026, 12, 12), null));
+        assertEquals(LocalDateTime.of(2026, 12, 11, 17, 0),
+                Assignment.resolveCloseAt(dueDate, LocalTime.of(14, 0), null, LocalTime.of(17, 0)));
+        assertThrows(IllegalArgumentException.class,
+                () -> Assignment.resolveCloseAt(dueDate, LocalTime.of(17, 0), dueDate, LocalTime.of(16, 0)));
+        assertThrows(IllegalArgumentException.class,
+                () -> Assignment.resolveCloseAt(dueDate, null, LocalDate.of(2026, 12, 10), null));
+
+        FileStorageService storage = new FileStorageService(tempDir.toString());
+        TaskStatusService statusService = new TaskStatusService(taskStatusRepository, assignmentRepository, storage);
+        User student = makeUser(6L, Role.STUDENT);
+
+        Assignment closedTask = new Assignment();
+        closedTask.setId(88L);
+        closedTask.setType(AssignmentType.TASK);
+        closedTask.setDueDate(dueDate);
+        closedTask.setCloseAt(LocalDateTime.now().minusMinutes(5));
+        assertTrue(closedTask.isClosed());
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "late.pdf", "application/pdf", "%PDF-1.4\nlate".getBytes(StandardCharsets.UTF_8));
+        assertThrows(IllegalArgumentException.class,
+                () -> statusService.submitFile(student, closedTask, file, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> statusService.unsubmit(student, closedTask));
     }
 
     private User makeUser(Long id, Role role) {

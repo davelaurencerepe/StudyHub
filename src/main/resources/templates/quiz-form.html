@@ -49,25 +49,52 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="timeLimitHours">Time Limit (optional)</label>
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                                <div style="display: flex; align-items: center; gap: 6px;">
-                                    <input type="number" id="timeLimitHours" name="timeLimitHours"
-                                           th:value="${timeLimitHours}" min="0" max="24"
-                                           class="form-control" placeholder="0">
-                                    <span class="muted-text" style="font-size: 0.84rem; white-space: nowrap;">hr(s)</span>
-                                </div>
-                                <div style="display: flex; align-items: center; gap: 6px;">
-                                    <input type="number" id="timeLimitMinutes" name="timeLimitMinutes"
-                                           th:value="${timeLimitMinutes}" min="0" max="59"
-                                           class="form-control" placeholder="0">
-                                    <span class="muted-text" style="font-size: 0.84rem; white-space: nowrap;">min</span>
-                                </div>
-                            </div>
-                            <small class="muted-text" style="display: block; margin-top: 4px; font-size: 0.78rem;">
-                                Leave blank for no time limit. Auto-submits saved answers when time runs out.
-                            </small>
+                            <label for="dueTime">Due Time (optional)</label>
+                            <input type="time" id="dueTime" name="dueTime"
+                                   th:value="${dueTime != null ? #temporals.format(dueTime, 'HH:mm') : ''}"
+                                   class="form-control">
                         </div>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="dashboard-grid" style="gap: 14px;">
+                            <div>
+                                <label for="closeDate">Closing Date (optional)</label>
+                                <input type="date" id="closeDate" name="closeDate"
+                                       th:value="${closeDate != null ? #temporals.format(closeDate, 'yyyy-MM-dd') : ''}"
+                                       class="form-control">
+                            </div>
+                            <div>
+                                <label for="closeTime">Closing Time (optional)</label>
+                                <input type="time" id="closeTime" name="closeTime"
+                                       th:value="${closeTime != null ? #temporals.format(closeTime, 'HH:mm') : ''}"
+                                       class="form-control">
+                            </div>
+                        </div>
+                        <small class="muted-text" style="display: block; margin-top: 4px; font-size: 0.78rem;">
+                            Optional. Students cannot start or submit the quiz after closing.
+                        </small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="timeLimitHours">Time Limit (optional)</label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 340px;">
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <input type="number" id="timeLimitHours" name="timeLimitHours"
+                                       th:value="${timeLimitHours}" min="0" max="24"
+                                       class="form-control" placeholder="0">
+                                <span class="muted-text" style="font-size: 0.84rem; white-space: nowrap;">hr(s)</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <input type="number" id="timeLimitMinutes" name="timeLimitMinutes"
+                                       th:value="${timeLimitMinutes}" min="0" max="59"
+                                       class="form-control" placeholder="0">
+                                <span class="muted-text" style="font-size: 0.84rem; white-space: nowrap;">min</span>
+                            </div>
+                        </div>
+                        <small class="muted-text" style="display: block; margin-top: 4px; font-size: 0.78rem;">
+                            Leave blank for no time limit. Auto-submits saved answers when time runs out.
+                        </small>
                     </div>
 
                     <div class="form-group" style="margin-bottom: 0;">

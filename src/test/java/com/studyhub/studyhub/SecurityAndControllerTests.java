@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -526,6 +527,98 @@ class SecurityAndControllerTests {
                 .andExpect(redirectedUrl("/assignments/50"));
 
         verify(quizService).submitQuiz(eq(quiz), eq(student), any(), eq(startedAt));
+    }
+
+    @Test
+    void teacherCanSetAndEditDeadlineAndClosingWindowAndClosedBlocksStudents() throws Exception {
+        User teacher = makeUser(1L, "teacher@studyhub.com", Role.TEACHER);
+        User student = makeUser(2L, "student@studyhub.com", Role.STUDENT);
+        StudyClass sc = makeClass(100L, teacher, "K4M9P2");
+
+        Assignment closedTask = new Assignment();
+        closedTask.setId(20L);
+        closedTask.setTitle("Closed Essay");
+        closedTask.setDueDate(LocalDate.of(2026, 12, 11));
+        closedTask.setDueTime(LocalTime.of(17, 0));
+        closedTask.setCloseAt(LocalDateTime.now().minusMinutes(10));
+        closedTask.setType(AssignmentType.TASK);
+        closedTask.setStudyClass(sc);
+
+        Assignment closedQuiz = new Assignment();
+        closedQuiz.setId(50L);
+        closedQuiz.setTitle("Closed Quiz");
+        closedQuiz.setDueDate(LocalDate.of(2026, 12, 11));
+        closedQuiz.setCloseAt(LocalDateTime.now().minusMinutes(10));
+        closedQuiz.setType(AssignmentType.QUIZ);
+        closedQuiz.setStudyClass(sc);
+
+        when(userService.getByEmail("teacher@studyhub.com")).thenReturn(teacher);
+        when(userService.getByEmail("student@studyhub.com")).thenReturn(student);
+        when(studyClassService.findClassesForUser(teacher)).thenReturn(List.of(sc));
+        when(studyClassService.findOwnedByTeacher(100L, teacher)).thenReturn(sc);
+        when(assignmentService.findById(20L)).thenReturn(closedTask);
+        when(assignmentService.findById(50L)).thenReturn(closedQuiz);
+        when(taskStatusService.findByStudentAndAssignment(student, closedTask)).thenReturn(Optional.empty());
+        when(quizService.getSubmission(closedQuiz, student)).thenReturn(Optional.empty());
+
+        mockMvc.perform(post("/assignments/new")
+                        .with(user("teacher@studyhub.com").roles("TEACHER"))
+                        .with(csrf())
+                        .param("classId", "100")
+                        .param("title", "With Close Window")
+                        .param("dueDate", "2026-12-11")
+                        .param("dueTime", "17:00")
+                        .param("closeDate", "2026-12-12")
+                        .param("closeTime", "23:59"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments"));
+
+        verify(assignmentService).save(argThat(a ->
+                LocalTime.of(17, 0).equals(a.getDueTime())
+                        && LocalDateTime.of(2026, 12, 12, 23, 59).equals(a.getCloseAt())), eq(teacher));
+
+        mockMvc.perform(get("/assignments/20/edit").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("assignments-form"))
+                .andExpect(content().string(containsString("Closing Date (optional)")))
+                .andExpect(content().string(containsString("Due Time (optional)")));
+
+        mockMvc.perform(post("/assignments/20/edit")
+                        .with(user("teacher@studyhub.com").roles("TEACHER"))
+                        .with(csrf())
+                        .param("classId", "100")
+                        .param("title", "Reopened Essay")
+                        .param("dueDate", "2026-12-15")
+                        .param("dueTime", "")
+                        .param("closeDate", "")
+                        .param("closeTime", ""))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments"));
+
+        verify(assignmentService).save(argThat(a ->
+                "Reopened Essay".equals(a.getTitle())
+                        && a.getDueTime() == null
+                        && a.getCloseAt() == null), eq(null));
+
+        // Reset closedTask closeAt for student check
+        closedTask.setCloseAt(LocalDateTime.now().minusMinutes(10));
+        mockMvc.perform(get("/assignments/20").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk())
+                .andExpect(view().name("assignments-detail"))
+                .andExpect(content().string(containsString("Submissions are no longer accepted")))
+                .andExpect(content().string(containsString("Closed")));
+
+        mockMvc.perform(get("/assignments/50/quiz").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/50"))
+                .andExpect(flash().attributeExists("error"));
+
+        mockMvc.perform(post("/assignments/50/quiz/submit")
+                        .with(user("student@studyhub.com").roles("STUDENT"))
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/assignments/50"))
+                .andExpect(flash().attributeExists("error"));
     }
 
     private User makeUser(Long id, String email, Role role) {

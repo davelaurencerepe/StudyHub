@@ -4,6 +4,7 @@ import java.security.Principal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,6 +82,9 @@ public class QuizController {
                              @RequestParam String title,
                              @RequestParam(required = false) String description,
                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
+                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime dueTime,
+                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate closeDate,
+                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime closeTime,
                              @RequestParam(required = false) Integer timeLimitHours,
                              @RequestParam(required = false) Integer timeLimitMinutes,
                              @RequestParam(name = "prompts", required = false) List<String> prompts,
@@ -101,27 +105,35 @@ public class QuizController {
         }
 
         if (classId == null || title.isBlank() || dueDate == null) {
-            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
-                    "Class, title, and due date are required.", model);
+            return backToQuizForm(classId, title, description, dueDate, dueTime, closeDate, closeTime,
+                    timeLimitHours, timeLimitMinutes, classes, "Class, title, and due date are required.", model);
         }
         if (title.trim().length() > 255) {
-            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
-                    "Title must be 255 characters or fewer.", model);
+            return backToQuizForm(classId, title, description, dueDate, dueTime, closeDate, closeTime,
+                    timeLimitHours, timeLimitMinutes, classes, "Title must be 255 characters or fewer.", model);
         }
 
         Integer totalLimitMinutes;
         try {
             totalLimitMinutes = Assignment.resolveTimeLimitMinutes(timeLimitHours, timeLimitMinutes);
         } catch (IllegalArgumentException e) {
-            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
-                    e.getMessage(), model);
+            return backToQuizForm(classId, title, description, dueDate, dueTime, closeDate, closeTime,
+                    timeLimitHours, timeLimitMinutes, classes, e.getMessage(), model);
+        }
+
+        LocalDateTime closeAt;
+        try {
+            closeAt = Assignment.resolveCloseAt(dueDate, dueTime, closeDate, closeTime);
+        } catch (IllegalArgumentException e) {
+            return backToQuizForm(classId, title, description, dueDate, dueTime, closeDate, closeTime,
+                    timeLimitHours, timeLimitMinutes, classes, e.getMessage(), model);
         }
 
         List<QuizService.QuestionInput> inputs = parseQuestions(
                 prompts, questionTypes, optionAs, optionBs, optionCs, optionDs, correctAnswers, points);
         if (inputs.isEmpty()) {
-            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
-                    "Please add at least one question to the quiz.", model);
+            return backToQuizForm(classId, title, description, dueDate, dueTime, closeDate, closeTime,
+                    timeLimitHours, timeLimitMinutes, classes, "Please add at least one question to the quiz.", model);
         }
 
         StudyClass sc = studyClassService.findOwnedByTeacher(classId, teacher);
@@ -130,6 +142,8 @@ public class QuizController {
         quiz.setTitle(title.trim());
         quiz.setDescription(description == null || description.isBlank() ? null : description.trim());
         quiz.setDueDate(dueDate);
+        quiz.setDueTime(dueTime);
+        quiz.setCloseAt(closeAt);
         quiz.setType(AssignmentType.QUIZ);
         quiz.setTimeLimitMinutes(totalLimitMinutes);
         quiz.setStudyClass(sc);
@@ -143,14 +157,17 @@ public class QuizController {
             if (quiz.getId() != null) {
                 assignmentService.delete(quiz.getId());
             }
-            return backToQuizForm(classId, title, description, dueDate, timeLimitHours, timeLimitMinutes, classes,
-                    e.getMessage(), model);
+            return backToQuizForm(classId, title, description, dueDate, dueTime, closeDate, closeTime,
+                    timeLimitHours, timeLimitMinutes, classes, e.getMessage(), model);
         }
     }
 
     // ---------- student: fullscreen quiz runner ----------
     @GetMapping("/{id}/quiz")
-    public String takeQuiz(@PathVariable Long id, Principal principal, Model model) {
+    public String takeQuiz(@PathVariable Long id,
+                           Principal principal,
+                           Model model,
+                           RedirectAttributes redirect) {
         User student = userService.getByEmail(principal.getName());
         Assignment assignment = assignmentService.findById(id);
         studyClassService.verifyAccess(assignment.getStudyClass(), student);
@@ -159,6 +176,10 @@ public class QuizController {
             return "redirect:/assignments/" + id;
         }
         if (quizService.getSubmission(assignment, student).isPresent()) {
+            return "redirect:/assignments/" + id;
+        }
+        if (assignment.isClosed()) {
+            redirect.addFlashAttribute("error", "This quiz is closed and no longer accepting submissions.");
             return "redirect:/assignments/" + id;
         }
 
@@ -195,6 +216,9 @@ public class QuizController {
 
         if (!assignment.isQuiz()) {
             return ResponseEntity.badRequest().body(Map.of("ok", false));
+        }
+        if (assignment.isClosed()) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", "This quiz is closed."));
         }
 
         LocalDateTime start = taskStatusService.startOrGetQuizStart(student, assignment);
@@ -244,6 +268,10 @@ public class QuizController {
         studyClassService.verifyAccess(assignment.getStudyClass(), student);
 
         if (!assignment.isQuiz()) {
+            return "redirect:/assignments/" + id;
+        }
+        if (assignment.isClosed()) {
+            redirect.addFlashAttribute("error", "This quiz is closed and no longer accepting submissions.");
             return "redirect:/assignments/" + id;
         }
 
@@ -321,6 +349,7 @@ public class QuizController {
     }
 
     private String backToQuizForm(Long classId, String title, String description, LocalDate dueDate,
+                                  LocalTime dueTime, LocalDate closeDate, LocalTime closeTime,
                                   Integer timeLimitHours, Integer timeLimitMinutes,
                                   List<StudyClass> classes, String error, Model model) {
         model.addAttribute("classes", classes);
@@ -328,6 +357,9 @@ public class QuizController {
         model.addAttribute("title", title);
         model.addAttribute("description", description);
         model.addAttribute("dueDate", dueDate);
+        model.addAttribute("dueTime", dueTime);
+        model.addAttribute("closeDate", closeDate);
+        model.addAttribute("closeTime", closeTime);
         model.addAttribute("timeLimitHours", timeLimitHours);
         model.addAttribute("timeLimitMinutes", timeLimitMinutes);
         model.addAttribute("error", error);

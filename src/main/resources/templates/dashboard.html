@@ -100,15 +100,20 @@
                                               class="badge badge-class">Class</span>
                                     </div>
                                     <div class="muted-text tabular" style="font-size: 0.8rem; margin-top: 2px;">
-                                        Due <span th:text="${#temporals.format(item.assignment.dueDate, 'MMMM d, yyyy')}">December 1, 2026</span>
+                                        Due <span th:text="${item.assignment.formattedDueDeadline}">December 1, 2026</span>
+                                        <span th:if="${item.assignment.hasCloseAt()}">
+                                            &middot; <span th:text="${item.assignment.closed ? 'Closed ' : 'Closes '}">Closes </span>
+                                            <span th:text="${item.assignment.formattedCloseAt}">Dec 2</span>
+                                        </span>
                                         &middot; <span th:text="${item.doneCount}">0</span>/<span th:text="${item.studentCount}">0</span> submitted
                                         (<span th:text="${item.percent}">0</span>%)
                                     </div>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 8px;">
-                                    <span th:if="${item.overdue}" class="badge badge-overdue">Past Due</span>
-                                    <span th:if="${!item.overdue and item.daysLeft == 0}" class="badge badge-pending">Due Today</span>
-                                    <span th:if="${!item.overdue and item.daysLeft > 0}" class="badge badge-pending tabular">
+                                    <span th:if="${item.assignment.closed}" class="badge badge-overdue">Closed</span>
+                                    <span th:if="${!item.assignment.closed and item.overdue}" class="badge badge-overdue">Past Due</span>
+                                    <span th:if="${!item.assignment.closed and !item.overdue and item.daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                                    <span th:if="${!item.assignment.closed and !item.overdue and item.daysLeft > 0}" class="badge badge-pending tabular">
                                         <span th:text="${item.daysLeft}">3</span>d left
                                     </span>
                                     <a th:href="@{/assignments/{id}/edit(id=${item.assignment.id})}" class="btn btn-secondary btn-sm">Edit</a>
@@ -228,19 +233,22 @@
                                               class="badge badge-class">Class</span>
                                     </div>
                                     <small class="muted-text tabular">
-                                        Due <span th:text="${#temporals.format(v.assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</span>
+                                        Due <span th:text="${v.assignment.formattedDueDeadline}">December 11, 2026</span>
                                     </small>
                                 </div>
                                 <div style="display: flex; align-items: center; gap: 8px;">
-                                    <span th:if="${v.overdue}" class="badge badge-overdue tabular">
+                                    <span th:if="${v.closed}" class="badge badge-overdue">Closed</span>
+                                    <span th:if="${!v.closed and v.overdue and v.daysLeft < 0}" class="badge badge-overdue tabular">
                                         Past Due (<span th:text="${-v.daysLeft}">1</span>d)
                                     </span>
-                                    <span th:if="${!v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
-                                    <span th:if="${!v.overdue and v.daysLeft > 0}" class="badge badge-pending tabular">
+                                    <span th:if="${!v.closed and v.overdue and v.daysLeft >= 0}" class="badge badge-overdue">Past Due</span>
+                                    <span th:if="${!v.closed and !v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                                    <span th:if="${!v.closed and !v.overdue and v.daysLeft > 0}" class="badge badge-pending tabular">
                                         <span th:text="${v.daysLeft}">3</span>d left
                                     </span>
-                                    <a th:if="${v.assignment.quiz}" th:href="@{/assignments/{id}/quiz(id=${v.assignment.id})}" class="btn btn-primary btn-sm">Take Quiz</a>
-                                    <a th:unless="${v.assignment.quiz}" th:href="@{/assignments/{id}(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Submit File</a>
+                                    <a th:if="${v.assignment.quiz and !v.closed}" th:href="@{/assignments/{id}/quiz(id=${v.assignment.id})}" class="btn btn-primary btn-sm">Take Quiz</a>
+                                    <a th:if="${!v.assignment.quiz and !v.closed}" th:href="@{/assignments/{id}(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Submit File</a>
+                                    <a th:if="${v.closed}" th:href="@{/assignments/{id}(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Closed</a>
                                 </div>
                             </div>
                         </div>

@@ -37,7 +37,8 @@ public class AssignmentService {
         public Assignment getAssignment() { return assignment; }
         public boolean isDone() { return done; }
         public long getDaysLeft() { return daysLeft; }
-        public boolean isOverdue() { return !done && daysLeft < 0; }
+        public boolean isOverdue() { return !done && assignment.isPastDue(); }
+        public boolean isClosed() { return assignment.isClosed(); }
     }
 
     public record StudentProgressRow(User student, boolean done, TaskStatus taskStatus) {}
@@ -148,8 +149,8 @@ public class AssignmentService {
                 .filter(v -> {
                     if (isTeacher) {
                         return switch (activeFilter) {
-                            case "upcoming" -> v.getDaysLeft() >= 0;
-                            case "overdue" -> v.getDaysLeft() < 0;
+                            case "upcoming" -> !v.getAssignment().isPastDue();
+                            case "overdue" -> v.getAssignment().isPastDue();
                             default -> true;
                         };
                     }
@@ -173,7 +174,7 @@ public class AssignmentService {
 
     public List<AssignmentView> findUpcoming(User student, int count) {
         return findAllWithStatus(student, "pending").stream()
-                .filter(v -> v.getDaysLeft() >= 0)
+                .filter(v -> !v.getAssignment().isPastDue())
                 .limit(count)
                 .toList();
     }

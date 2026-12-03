@@ -84,7 +84,7 @@ public class DashboardController {
                                 : 0L;
                         long daysLeft = ChronoUnit.DAYS.between(today, a.getDueDate());
                         int percent = classStudents == 0 ? 0 : (int) (doneCount * 100 / classStudents);
-                        return new TeacherAssignmentSummary(a, doneCount, classStudents, daysLeft, daysLeft < 0, percent);
+                        return new TeacherAssignmentSummary(a, doneCount, classStudents, daysLeft, a.isPastDue(), percent);
                     })
                     .toList();
 

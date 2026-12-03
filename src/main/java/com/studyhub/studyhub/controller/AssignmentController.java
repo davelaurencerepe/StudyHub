@@ -3,6 +3,8 @@ package com.studyhub.studyhub.controller;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -242,6 +244,9 @@ public class AssignmentController {
                          @RequestParam String title,
                          @RequestParam(required = false) String description,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime dueTime,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate closeDate,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime closeTime,
                          Principal principal,
                          Model model,
                          RedirectAttributes redirect) {
@@ -252,9 +257,17 @@ public class AssignmentController {
         }
 
         String error = validate(title, description, dueDate, classId);
+        LocalDateTime closeAt = null;
+        if (error == null) {
+            try {
+                closeAt = Assignment.resolveCloseAt(dueDate, dueTime, closeDate, closeTime);
+            } catch (IllegalArgumentException e) {
+                error = e.getMessage();
+            }
+        }
         if (error != null) {
-            return backToForm(title, description, dueDate, classId, classes,
-                    "New Assignment", "/assignments/new", error, model);
+            return backToForm(title, description, dueDate, dueTime, closeDate, closeTime, classId,
+                    false, null, null, classes, "New Assignment", "/assignments/new", error, model);
         }
 
         StudyClass sc = studyClassService.findOwnedByTeacher(classId, teacher);
@@ -262,6 +275,8 @@ public class AssignmentController {
         a.setTitle(title.trim());
         a.setDescription(normalizeDescription(description));
         a.setDueDate(dueDate);
+        a.setDueTime(dueTime);
+        a.setCloseAt(closeAt);
         a.setType(AssignmentType.TASK);
         a.setStudyClass(sc);
         assignmentService.save(a, teacher);
@@ -290,6 +305,9 @@ public class AssignmentController {
                          @RequestParam String title,
                          @RequestParam(required = false) String description,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime dueTime,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate closeDate,
+                         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime closeTime,
                          @RequestParam(required = false) Integer timeLimitHours,
                          @RequestParam(required = false) Integer timeLimitMinutes,
                          Principal principal,
@@ -309,8 +327,16 @@ public class AssignmentController {
                 error = e.getMessage();
             }
         }
+        LocalDateTime closeAt = null;
+        if (error == null) {
+            try {
+                closeAt = Assignment.resolveCloseAt(dueDate, dueTime, closeDate, closeTime);
+            } catch (IllegalArgumentException e) {
+                error = e.getMessage();
+            }
+        }
         if (error != null) {
-            return backToForm(title, description, dueDate, classId, a.isQuiz(),
+            return backToForm(title, description, dueDate, dueTime, closeDate, closeTime, classId, a.isQuiz(),
                     timeLimitHours, timeLimitMinutes, classes,
                     a.isQuiz() ? "Edit Quiz Details" : "Edit Assignment",
                     "/assignments/" + id + "/edit", error, model);
@@ -320,6 +346,8 @@ public class AssignmentController {
         a.setTitle(title.trim());
         a.setDescription(normalizeDescription(description));
         a.setDueDate(dueDate);
+        a.setDueTime(dueTime);
+        a.setCloseAt(closeAt);
         a.setStudyClass(sc);
         if (a.isQuiz()) {
             a.setTimeLimitMinutes(totalLimitMinutes);
@@ -360,26 +388,24 @@ public class AssignmentController {
         return null;
     }
 
-    private String backToForm(String title, String description, LocalDate dueDate, Long classId,
-                              List<StudyClass> classes, String formTitle,
-                              String formAction, String error, Model model) {
-        return backToForm(title, description, dueDate, classId, false, null, null,
-                classes, formTitle, formAction, error, model);
-    }
-
-    private String backToForm(String title, String description, LocalDate dueDate, Long classId,
-                              boolean isQuiz, Integer timeLimitHours, Integer timeLimitMinutes,
+    private String backToForm(String title, String description, LocalDate dueDate,
+                              LocalTime dueTime, LocalDate closeDate, LocalTime closeTime,
+                              Long classId, boolean isQuiz, Integer timeLimitHours, Integer timeLimitMinutes,
                               List<StudyClass> classes, String formTitle,
                               String formAction, String error, Model model) {
         Assignment a = new Assignment();
         a.setTitle(title);
         a.setDescription(description);
         a.setDueDate(dueDate);
+        a.setDueTime(dueTime);
         a.setType(isQuiz ? AssignmentType.QUIZ : AssignmentType.TASK);
         if (classId != null) {
             classes.stream().filter(c -> c.getId().equals(classId)).findFirst().ifPresent(a::setStudyClass);
         }
         model.addAttribute("assignment", a);
+        model.addAttribute("dueTime", dueTime);
+        model.addAttribute("closeDate", closeDate);
+        model.addAttribute("closeTime", closeTime);
         model.addAttribute("timeLimitHours", timeLimitHours);
         model.addAttribute("timeLimitMinutes", timeLimitMinutes);
         model.addAttribute("classes", classes);

@@ -91,34 +91,44 @@
                                     <div th:if="${v.assignment.description}" th:text="${v.assignment.description}" class="muted-text" style="font-size: 0.82rem; margin-top: 3px;">Description</div>
                                 </td>
 
-                                <!-- Due date in words -->
-                                <td class="tabular" th:text="${#temporals.format(v.assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</td>
+                                <!-- Due date & optional close deadline in words -->
+                                <td class="tabular">
+                                    <div th:text="${v.assignment.formattedDueDeadline}">December 11, 2026</div>
+                                    <div th:if="${v.assignment.hasCloseAt()}" class="muted-text" style="font-size: 0.78rem; margin-top: 2px;">
+                                        <span th:text="${v.assignment.closed ? 'Closed ' : 'Closes '}">Closes </span>
+                                        <span th:text="${v.assignment.formattedCloseAt}">December 12, 2026 at 11:59 PM</span>
+                                    </div>
+                                </td>
 
                                 <!-- Status / Countdown badge -->
                                 <td>
                                     <span th:if="${v.done}" class="badge badge-done">Submitted</span>
-                                    <span th:if="${!v.done and v.overdue}" class="badge badge-overdue tabular">
+                                    <span th:if="${!v.done and v.closed}" class="badge badge-overdue">Closed</span>
+                                    <span th:if="${!v.done and !v.closed and v.overdue and v.daysLeft < 0}" class="badge badge-overdue tabular">
                                         Past Due (<span th:text="${-v.daysLeft}">1</span>d)
                                     </span>
-                                    <span th:if="${!v.done and !v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
-                                    <span th:if="${!v.done and !v.overdue and v.daysLeft > 0}" class="badge badge-pending tabular">
+                                    <span th:if="${!v.done and !v.closed and v.overdue and v.daysLeft >= 0}" class="badge badge-overdue">Past Due</span>
+                                    <span th:if="${!v.done and !v.closed and !v.overdue and v.daysLeft == 0}" class="badge badge-pending">Due Today</span>
+                                    <span th:if="${!v.done and !v.closed and !v.overdue and v.daysLeft > 0}" class="badge badge-pending tabular">
                                         <span th:text="${v.daysLeft}">3</span> days left
                                     </span>
                                 </td>
 
                                 <!-- Student action: open submission or take quiz -->
                                 <td sec:authorize="hasRole('STUDENT')">
-                                    <a th:if="${v.assignment.quiz and !v.done}"
+                                    <a th:if="${v.assignment.quiz and !v.done and !v.closed}"
                                        th:href="@{/assignments/{id}/quiz(id=${v.assignment.id})}"
                                        class="btn btn-primary btn-sm">Take Quiz</a>
-                                    <a th:if="${v.assignment.quiz and v.done}"
+                                    <a th:if="${v.assignment.quiz and (v.done or v.closed)}"
                                        th:href="@{/assignments/{id}(id=${v.assignment.id})}"
+                                       th:text="${v.done ? 'View Score' : 'Closed'}"
                                        class="btn btn-secondary btn-sm">View Score</a>
-                                    <a th:if="${!v.assignment.quiz and !v.done}"
+                                    <a th:if="${!v.assignment.quiz and !v.done and !v.closed}"
                                        th:href="@{/assignments/{id}(id=${v.assignment.id})}"
                                        class="btn btn-primary btn-sm">Submit File</a>
-                                    <a th:if="${!v.assignment.quiz and v.done}"
+                                    <a th:if="${!v.assignment.quiz and (v.done or v.closed)}"
                                        th:href="@{/assignments/{id}(id=${v.assignment.id})}"
+                                       th:text="${v.done ? 'Submission' : 'Closed'}"
                                        class="btn btn-secondary btn-sm">Submission</a>
                                 </td>
 

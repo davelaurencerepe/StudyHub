@@ -15,7 +15,7 @@
             <strong th:text="${assignment.title}" style="font-size: 1rem; color: var(--text-heading);">Quiz Title</strong>
             <span th:if="${assignment.studyClass != null}" th:text="${assignment.studyClass.displayLabel}" class="badge badge-class" style="margin-left: 8px;">Class</span>
             <span class="muted-text tabular" style="font-size: 0.8rem; margin-left: 8px;">
-                Due <span th:text="${#temporals.format(assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</span>
+                Due <span th:text="${assignment.formattedDueDeadline}">December 11, 2026</span>
             </span>
         </div>
         <div style="display: flex; align-items: center; gap: 10px;">
@@ -49,7 +49,7 @@
                 <span th:if="${assignment.hasTimeLimit()}">
                     <strong th:text="${assignment.formattedTimeLimit}">15 min</strong> limit &middot;
                 </span>
-                Due <span th:text="${#temporals.format(assignment.dueDate, 'MMMM d, yyyy')}">December 11, 2026</span>
+                Due <span th:text="${assignment.formattedDueDeadline}">December 11, 2026</span>
             </div>
 
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
