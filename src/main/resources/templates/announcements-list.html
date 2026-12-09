@@ -43,8 +43,8 @@
             </div>
 
             <div th:each="a : ${announcements}" th:id="${'announcement-' + a.id}" class="card">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
-                    <div>
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px 12px;">
+                    <div style="min-width: 0; flex: 1 1 220px;">
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                             <span th:if="${a.pinned}" class="badge badge-pinned">Pinned</span>
                             <span th:if="${a.studyClass != null}" th:text="${a.studyClass.name}" class="badge badge-class">Class</span>

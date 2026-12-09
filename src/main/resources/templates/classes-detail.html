@@ -107,7 +107,7 @@
                     No students have joined yet. Share code <strong th:text="${studyClass.joinCode}">CODE</strong> with your class.
                 </p>
                 <div th:unless="${#lists.isEmpty(enrolledStudents)}" class="table-responsive">
-                    <table class="table">
+                    <table class="table table-mobile-cards">
                         <thead>
                             <tr>
                                 <th>Name</th>
@@ -116,8 +116,8 @@
                         </thead>
                         <tbody>
                             <tr th:each="s : ${enrolledStudents}">
-                                <td th:text="${s.name}">Student</td>
-                                <td class="muted-text" th:text="${s.email}">student@studyhub.com</td>
+                                <td class="td-primary" th:text="${s.name}">Student</td>
+                                <td data-label="Email" class="muted-text" style="word-break: break-all;" th:text="${s.email}">student@studyhub.com</td>
                             </tr>
                         </tbody>
                     </table>

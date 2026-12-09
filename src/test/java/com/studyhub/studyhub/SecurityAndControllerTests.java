@@ -445,6 +445,16 @@ class SecurityAndControllerTests {
         mockMvc.perform(get("/classes/100").with(user("teacher@studyhub.com").roles("TEACHER")))
                 .andExpect(status().isOk()).andExpect(view().name("classes-detail"))
                 .andExpect(content().string(containsString("December 11, 2026")));
+        mockMvc.perform(get("/materials").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(view().name("materials-list"))
+                .andExpect(content().string(containsString("table-mobile-cards")))
+                .andExpect(content().string(containsString("Syllabus")));
+        mockMvc.perform(get("/classes").with(user("teacher@studyhub.com").roles("TEACHER")))
+                .andExpect(status().isOk()).andExpect(view().name("classes-list"))
+                .andExpect(content().string(containsString("K4M9P2")));
+        mockMvc.perform(get("/profile").with(user("student@studyhub.com").roles("STUDENT")))
+                .andExpect(status().isOk()).andExpect(view().name("profile"))
+                .andExpect(content().string(containsString("student@studyhub.com")));
     }
 
     @Test

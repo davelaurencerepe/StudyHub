@@ -43,7 +43,7 @@
 
             <div th:unless="${#lists.isEmpty(materials)}" class="card" style="padding: 0; overflow: hidden;">
                 <div class="table-responsive">
-                    <table class="table">
+                    <table class="table table-mobile-cards">
                         <thead>
                             <tr>
                                 <th>Material</th>
@@ -56,16 +56,16 @@
                         </thead>
                         <tbody>
                             <tr th:each="m : ${materials}">
-                                <td><strong th:text="${m.title}" style="color: var(--text-heading);">Lesson 1 PDF</strong></td>
-                                <td>
+                                <td class="td-primary"><strong th:text="${m.title}" style="color: var(--text-heading);">Lesson 1 PDF</strong></td>
+                                <td data-label="Class">
                                     <span th:if="${m.studyClass != null}" th:text="${m.studyClass.name}" class="badge badge-class">Class</span>
                                     <span th:if="${m.studyClass == null}" class="muted-text">—</span>
                                 </td>
-                                <td th:text="${m.originalFileName}" class="muted-text" style="font-size: 0.86rem;">lesson1.pdf</td>
-                                <td th:text="${m.formattedSize}" class="muted-text tabular" style="font-size: 0.84rem;">—</td>
-                                <td class="muted-text tabular" style="font-size: 0.84rem;" th:text="${#temporals.format(m.uploadedAt, 'yyyy-MM-dd HH:mm')}">2026-11-18</td>
-                                <td>
-                                    <div style="display: flex; gap: 6px; align-items: center;">
+                                <td data-label="File" th:text="${m.originalFileName}" class="muted-text" style="font-size: 0.86rem; word-break: break-word;">lesson1.pdf</td>
+                                <td data-label="Size" th:text="${m.formattedSize}" class="muted-text tabular" style="font-size: 0.84rem;">—</td>
+                                <td data-label="Uploaded" class="muted-text tabular" style="font-size: 0.84rem;" th:text="${#temporals.format(m.uploadedAt, 'yyyy-MM-dd HH:mm')}">2026-11-18</td>
+                                <td data-label="Actions">
+                                    <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                                         <a th:if="${m.pdf}" th:href="@{/materials/{id}/view(id=${m.id})}" target="_blank" class="btn btn-secondary btn-sm">Preview</a>
                                         <a th:href="@{/materials/{id}/download(id=${m.id})}" class="btn btn-primary btn-sm">Download</a>
                                         <div sec:authorize="hasRole('TEACHER')">

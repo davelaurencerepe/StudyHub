@@ -61,7 +61,7 @@
 
             <div th:unless="${#lists.isEmpty(items)}" class="card" style="padding: 0; overflow: hidden;">
                 <div class="table-responsive">
-                    <table class="table">
+                    <table class="table table-mobile-cards">
                         <thead>
                             <tr>
                                 <th>Title &amp; Class</th>
@@ -75,7 +75,7 @@
                         <tbody>
                             <tr th:each="v : ${items}">
                                 <!-- Title, type badge, class badge and description -->
-                                <td>
+                                <td class="td-primary">
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                         <a th:href="@{/assignments/{id}(id=${v.assignment.id})}"
                                            th:text="${v.assignment.title}"
@@ -92,16 +92,18 @@
                                 </td>
 
                                 <!-- Due date & optional close deadline in words -->
-                                <td class="tabular">
-                                    <div th:text="${v.assignment.formattedDueDeadline}">December 11, 2026</div>
-                                    <div th:if="${v.assignment.hasCloseAt()}" class="muted-text" style="font-size: 0.78rem; margin-top: 2px;">
-                                        <span th:text="${v.assignment.closed ? 'Closed ' : 'Closes '}">Closes </span>
-                                        <span th:text="${v.assignment.formattedCloseAt}">December 12, 2026 at 11:59 PM</span>
+                                <td class="tabular" data-label="Due Date">
+                                    <div>
+                                        <div th:text="${v.assignment.formattedDueDeadline}">December 11, 2026</div>
+                                        <div th:if="${v.assignment.hasCloseAt()}" class="muted-text" style="font-size: 0.78rem; margin-top: 2px;">
+                                            <span th:text="${v.assignment.closed ? 'Closed ' : 'Closes '}">Closes </span>
+                                            <span th:text="${v.assignment.formattedCloseAt}">December 12, 2026 at 11:59 PM</span>
+                                        </div>
                                     </div>
                                 </td>
 
                                 <!-- Status / Countdown badge -->
-                                <td>
+                                <td data-label="Status">
                                     <span th:if="${v.done}" class="badge badge-done">Submitted</span>
                                     <span th:if="${!v.done and v.closed}" class="badge badge-overdue">Closed</span>
                                     <span th:if="${!v.done and !v.closed and v.overdue and v.daysLeft < 0}" class="badge badge-overdue tabular">
@@ -115,7 +117,7 @@
                                 </td>
 
                                 <!-- Student action: open submission or take quiz -->
-                                <td sec:authorize="hasRole('STUDENT')">
+                                <td sec:authorize="hasRole('STUDENT')" data-label="Action">
                                     <a th:if="${v.assignment.quiz and !v.done and !v.closed}"
                                        th:href="@{/assignments/{id}/quiz(id=${v.assignment.id})}"
                                        class="btn btn-primary btn-sm">Take Quiz</a>
@@ -133,12 +135,12 @@
                                 </td>
 
                                 <!-- Teacher student completion summary -->
-                                <td sec:authorize="hasRole('TEACHER')" class="muted-text tabular" style="font-size: 0.85rem;">
-                                    <span th:text="${doneCounts.get(v.assignment.id) ?: 0}">0</span>/<span th:text="${v.assignment.studyClass != null ? (classStudentCounts.get(v.assignment.studyClass.id) ?: 0) : 0}">0</span> done
+                                <td sec:authorize="hasRole('TEACHER')" data-label="Submitted" class="muted-text tabular" style="font-size: 0.85rem;">
+                                    <span><span th:text="${doneCounts.get(v.assignment.id) ?: 0}">0</span>/<span th:text="${v.assignment.studyClass != null ? (classStudentCounts.get(v.assignment.studyClass.id) ?: 0) : 0}">0</span> done</span>
                                 </td>
 
                                 <!-- Teacher controls -->
-                                <td sec:authorize="hasRole('TEACHER')">
+                                <td sec:authorize="hasRole('TEACHER')" data-label="Actions">
                                     <div style="display: flex; gap: 6px;">
                                         <a th:href="@{/assignments/{id}/edit(id=${v.assignment.id})}" class="btn btn-secondary btn-sm">Edit</a>
                                         <form th:action="@{/assignments/{id}/delete(id=${v.assignment.id})}" method="post" onsubmit="return confirm('Delete this item?');" style="display: inline; margin: 0;">

@@ -90,7 +90,7 @@
 
                         <div th:unless="${#lists.isEmpty(teacherAssignments)}">
                             <div th:each="item : ${teacherAssignments}" class="list-row">
-                                <div style="flex: 1; min-width: 180px;">
+                                <div>
                                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                         <a th:href="@{/assignments/{id}(id=${item.assignment.id})}"
                                            th:text="${item.assignment.title}" class="row-title">Assignment</a>

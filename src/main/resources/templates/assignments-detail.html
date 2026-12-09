@@ -280,7 +280,7 @@
                 <p th:if="${#lists.isEmpty(studentRows)}" class="muted-text" style="margin: 0;">No students enrolled in this class yet.</p>
 
                 <div th:unless="${#lists.isEmpty(studentRows)}" class="table-responsive" style="border: 1px solid var(--border); border-radius: 8px; overflow: hidden;">
-                    <table class="table">
+                    <table class="table table-mobile-cards">
                         <thead>
                             <tr>
                                 <th>Student</th>
@@ -291,18 +291,18 @@
                         </thead>
                         <tbody>
                             <tr th:each="row : ${studentRows}">
-                                <td>
+                                <td class="td-primary">
                                     <div style="font-weight: 500; color: var(--text-heading);" th:text="${row.student.name}">Student Name</div>
-                                    <div class="muted-text" style="font-size: 0.8rem;" th:text="${row.student.email}">student@studyhub.com</div>
+                                    <div class="muted-text" style="font-size: 0.8rem; word-break: break-all;" th:text="${row.student.email}">student@studyhub.com</div>
                                 </td>
-                                <td>
+                                <td data-label="Status">
                                     <span th:if="${row.done}" class="badge badge-done">Submitted</span>
                                     <span th:unless="${row.done}" class="badge badge-pending">Pending</span>
                                 </td>
-                                <td>
+                                <td data-label="Work" class="td-stack">
                                     <div th:if="${row.taskStatus != null and (row.taskStatus.hasFile() or row.taskStatus.hasLink())}">
                                         <div th:if="${row.taskStatus.hasFile()}">
-                                            <strong th:text="${row.taskStatus.originalFileName}" style="font-size: 0.86rem;">file.pdf</strong>
+                                            <strong th:text="${row.taskStatus.originalFileName}" style="font-size: 0.86rem; word-break: break-word;">file.pdf</strong>
                                             <span class="muted-text tabular" style="font-size: 0.78rem;" th:text="${' (' + row.taskStatus.formattedSize + ')'}"> (120 KB)</span>
                                         </div>
                                         <div th:if="${row.taskStatus.hasLink()}" style="font-size: 0.82rem; word-break: break-all; margin-top: 2px;">
@@ -320,7 +320,7 @@
                                     </div>
                                     <span th:unless="${row.taskStatus != null and (row.taskStatus.hasFile() or row.taskStatus.hasLink())}" class="muted-text" style="font-size: 0.82rem;">No file or link uploaded</span>
                                 </td>
-                                <td>
+                                <td data-label="Action">
                                     <div th:if="${row.taskStatus != null and (row.taskStatus.hasFile() or row.taskStatus.hasLink())}" style="display: flex; gap: 6px; flex-wrap: wrap;">
                                         <a th:if="${row.taskStatus.hasFile()}"
                                            th:href="@{/assignments/{id}/submission/{sid}/download(id=${assignment.id}, sid=${row.taskStatus.id})}"
@@ -369,7 +369,7 @@
                     </p>
 
                     <div th:unless="${#lists.isEmpty(quizReport.rows)}" class="table-responsive">
-                        <table class="table">
+                        <table class="table table-mobile-cards">
                             <thead>
                                 <tr>
                                     <th>Student</th>
@@ -382,28 +382,28 @@
                             </thead>
                             <tbody>
                                 <tr th:each="row : ${quizReport.rows}">
-                                    <td>
+                                    <td class="td-primary">
                                         <div style="font-weight: 500; color: var(--text-heading);" th:text="${row.student.name}">Student</div>
-                                        <div class="muted-text" style="font-size: 0.78rem;" th:text="${row.student.email}">student@studyhub.com</div>
+                                        <div class="muted-text" style="font-size: 0.78rem; word-break: break-all;" th:text="${row.student.email}">student@studyhub.com</div>
                                     </td>
-                                    <td class="tabular">
+                                    <td data-label="Total Score" class="tabular">
                                         <strong th:if="${row.submission != null}"
                                                 th:text="${row.submission.score + ' / ' + row.submission.maxScore + ' (' + row.submission.percentScore + '%)'}">10 / 10</strong>
                                         <span th:if="${row.submission == null}" class="badge badge-pending">Not submitted</span>
                                     </td>
-                                    <td class="tabular">
+                                    <td data-label="New Tab / Hid" class="tabular">
                                         <span th:if="${row.tabSwitches > 0}" class="badge badge-overdue" th:text="${row.tabSwitches}">0</span>
                                         <span th:if="${row.tabSwitches == 0}" class="muted-text">0</span>
                                     </td>
-                                    <td class="tabular">
+                                    <td data-label="Covered / Blur" class="tabular">
                                         <span th:if="${row.windowCovered > 0}" class="badge badge-overdue" th:text="${row.windowCovered}">0</span>
                                         <span th:if="${row.windowCovered == 0}" class="muted-text">0</span>
                                     </td>
-                                    <td class="tabular">
+                                    <td data-label="Exit FS" class="tabular">
                                         <span th:if="${row.fullscreenExits > 0}" class="badge badge-pending" th:text="${row.fullscreenExits}">0</span>
                                         <span th:if="${row.fullscreenExits == 0}" class="muted-text">0</span>
                                     </td>
-                                    <td>
+                                    <td data-label="Copy / Paste" class="td-stack">
                                         <div th:if="${row.copyPasteAttempts > 0}">
                                             <span class="badge badge-overdue tabular" th:text="${row.copyPasteAttempts + ' attempt(s)'}">1</span>
                                             <ul th:unless="${#lists.isEmpty(row.copiedTexts)}" class="integrity-log-list">
